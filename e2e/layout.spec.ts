@@ -31,6 +31,23 @@ async function checkScene(page: Page) {
   const panel = (await page.locator('.entry').boundingBox())!
   const seam = (await page.locator('.panorama').boundingBox())!
   const width = page.viewportSize()!.width
+  const timer = page.getByRole('timer')
+  const clock = (await timer.boundingBox())!
+  const image = (await page.locator('.sunset-crop').boundingBox())!
+  expect(Math.abs(clock.x + clock.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+  expect(clock.x).toBeGreaterThanOrEqual(image.x)
+  expect(clock.x + clock.width).toBeLessThanOrEqual(image.x + image.width)
+  expect(clock.y).toBeGreaterThanOrEqual(image.y)
+  expect(clock.y + clock.height).toBeLessThanOrEqual(Math.min(image.y + image.height, panel.y))
+  // Ignore the clear upper-left corner of the print, above the mane and left of the blade.
+  const covered = await timer.locator('b, span').evaluateAll((els, rider) =>
+    els.filter(el => {
+      const box = el.getBoundingClientRect()
+      const left = rider.x + (box.bottom < rider.y + .24 * rider.height ? .21 * rider.width : 0)
+      return box.bottom > rider.y && box.top < rider.y + rider.height &&
+        box.right > left && box.left < rider.x + rider.width
+    }).map(el => el.textContent), horse)
+  expect(covered).toEqual([])
   expect(panel.x + panel.width / 2).toBeCloseTo(width / 2, 0)
   expect(panel.width).toBeLessThanOrEqual(592)
   expect(horse.width).toBeCloseTo(horse.height, 0)
@@ -58,7 +75,7 @@ async function checkScene(page: Page) {
 }
 
 for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 1], [1024, 768, 1], [1440, 1093, 1], [844, 390, 1],
-  [320, 568, 1], [720, 450, 2]]) {
+  [320, 568, 1], [720, 450, 2], [2240, 1196, 1]]) {
   test.describe(width + 'px at ' + scale * 100 + '%', () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' })
     test('header, rider, subpath, keyboard flip, long addresses and tap targets', async ({ page, isMobile }) => {
@@ -137,7 +154,8 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       const overlap = await header.locator('time, [role=timer], button').evaluateAll((els, flame) =>
         els.filter(el => {
           const box = el.getBoundingClientRect()
-          return box.bottom > flame.y && box.right > flame.x && box.left < flame.x + flame.width
+          return box.bottom > flame.y && box.top < flame.y + flame.height &&
+            box.right > flame.x && box.left < flame.x + flame.width
         }).map(el => el.tagName), fire)
       expect(overlap).toEqual([])
       expect(await page.evaluate(() => document.getAnimations().length)).toEqual(0)

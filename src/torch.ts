@@ -22,11 +22,19 @@ function throwPath(overlay: SVGSVGElement, tip: SVGGraphicsElement, burner: SVGG
   // A shallow leftward launch, a high arc, then a steep descent into the rim.
   // The control point above the rim is limited by the free centre of the masthead.
   const lift = Math.min(48, -dx * .28, from.y * .68)
-  // The sword is 16 degrees past vertical when the elbow straightens.
-  // Launch perpendicular to the blade, along the wrist's tangential velocity.
-  const a = { x: from.x + dx * .37, y: from.y + dx * .106 }
-  const b = { x: to.x - dx * .14, y: to.y - lift }
-  return (t: number) => {
+  // The clock overlaps the facade. Where the sword has little horizontal
+  // clearance, climb sooner so the ember clears the clock's upper right corner.
+  const clock = document.querySelector('.masthead [role=timer], .masthead .countdown strong')?.getBoundingClientRect()
+  const corner = clock && new DOMPoint(clock.right, clock.top).matrixTransform(inverse)
+  const rise = corner ? Math.max(0, from.y - corner.y) : 0
+  const bend = corner ? Math.min(1, rise / Math.max(1, from.x - corner.x)) : 0
+  const a = { x: from.x + dx * (.37 - .32 * bend), y: from.y - Math.max(-dx * .106, rise * 1.65) }
+  // Bound the final tangent so a wide banner still shows the ember entering the rim.
+  const b = { x: to.x + Math.min(84, -dx * (.14 + .18 * bend)), y: to.y - lift }
+  // Ease into taller arcs so the first frame stays close to the sword tip.
+  const launchSpeed = Math.min(1, 112 / (from.y - a.y))
+  return (progress: number) => {
+    const t = progress * (1 - (1 - launchSpeed) * (1 - progress) ** 2)
     const u = 1 - t
     const x = u**3 * from.x + 3*u*u*t * a.x + 3*u*t*t * b.x + t**3 * to.x
     const y = u**3 * from.y + 3*u*u*t * a.y + 3*u*t*t * b.y + t**3 * to.y

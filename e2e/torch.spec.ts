@@ -80,11 +80,14 @@ test('only a verified lookup starts the throw and lights the burner once per inv
       const expectedX = art.left + 836 * art.width / 1672
       const expectedY = art.top + 8 * art.height / 312
       const tip = (el as SVGGraphicsElement).getScreenCTM()!
-      const label = document.querySelector('.masthead > span')!.getBoundingClientRect()
       const fire = el.getBoundingClientRect()
+      const labels = document.querySelectorAll('.masthead > span, .countdown time, .countdown button, .countdown strong')
       return {
         error: Math.hypot(tip.e - expectedX, tip.f - expectedY),
-        clear: fire.top > 0 && (fire.left > label.right || fire.top > label.bottom),
+        clear: fire.top > 0 && [...labels].every(node => {
+          const box = node.getBoundingClientRect()
+          return box.left >= fire.right || box.right <= fire.left || box.top >= fire.bottom || box.bottom <= fire.top
+        }),
         scroll: scrollY, overflow: document.documentElement.scrollWidth > innerWidth,
       }
     })
@@ -123,7 +126,7 @@ async function anchors(page: Page) {
   })
 }
 
-for (const [width, height] of [[1440,1093],[390,844],[320,568]]) {
+for (const [width, height] of [[2240,1196],[1440,1093],[390,844],[320,568]]) {
   test(`articulated arm, release and impact at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height})
     await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
@@ -157,15 +160,23 @@ for (const [width, height] of [[1440,1093],[390,844],[320,568]]) {
     // The first paint after 500ms includes up to one frame of motion.
     expect(Math.hypot(fired.ember.x-fired.tip.x, fired.ember.y-fired.tip.y)).toBeLessThan(14)
     expect(fired.ember.x).toBeGreaterThan(start.tip.x + horse!.width * .07)
-    const clock = (await page.getByRole('timer').boundingBox())!
+    // A flight can pass beside or above the numbers. Check the visible flame
+    // core against each glyph group, excluding the glow and decorative margins.
+    const clock = await page.getByRole('timer').locator('b, span').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().toJSON()))
+    const core = page.locator('[data-fx=comet] > path:last-child')
     let previous = fired.ember
-    for (const interval of [100,120,140,100,72]) {
+    for (const interval of [0,50,50,60,60,70,70,100,72]) {
       await page.clock.runFor(interval)
       const {ember,rim} = await anchors(page)
-      expect(ember.x).toBeLessThan(previous.x)
+      if (interval > 0) {
+        expect(ember.x).toBeLessThan(previous.x)
+        expect(ember.y).toBeLessThan(fired.ember.y)
+      }
       expect(ember.x).toBeGreaterThanOrEqual(rim.x - .5)
-      expect(ember.y).toBeLessThan(fired.ember.y)
-      expect(ember.y).toBeGreaterThan(clock.y + clock.height)
+      const fire = (await core.boundingBox())!
+      expect(clock.filter(box => box.bottom > fire.y && box.top < fire.y + fire.height &&
+        box.right > fire.x && box.left < fire.x + fire.width)).toEqual([])
       await expect(banner).toHaveAttribute('data-lit','false')
       previous = ember
     }
@@ -232,6 +243,20 @@ test('leaving the banner or enabling reduced motion settles the throw without re
   await expect(svg).toHaveAttribute('data-lit','true')
   await page.emulateMedia({reducedMotion:'no-preference'})
   await expect(svg).toHaveAttribute('data-phase','settled')
+})
+
+test('the clock keeps ticking while the numbers are visible below the date', async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 568 })
+  await freeze(page)
+  const timer = page.getByRole('timer')
+  await page.evaluate(() => {
+    const top = document.querySelector('.panorama')!.getBoundingClientRect().top
+    window.scrollBy({top, behavior: 'instant'})
+  })
+  await expect(page.locator('.count-label time')).not.toBeInViewport()
+  await expect(timer).toBeInViewport()
+  await page.clock.runFor(1000)
+  await expect(timer.locator('b').last()).toHaveText('01')
 })
 
 for (const timezoneId of ['America/Los_Angeles','Asia/Tokyo']) {
