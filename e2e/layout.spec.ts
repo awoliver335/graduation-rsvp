@@ -23,7 +23,7 @@ async function checkAxe(page: Page) {
   expect(violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([])
 }
 
-for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 1], [1440, 900, 1],
+for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 1], [1440, 1093, 1], [844, 390, 1],
   [320, 568, 1], [720, 450, 2]]) {
   test.describe(width + 'px at ' + scale * 100 + '%', () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' })
@@ -36,20 +36,43 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       const action = page.getByRole('button', { name: 'RSVP', exact: true })
       if (scale === 1) await expect(action).toBeInViewport({ ratio: 1 })
       await expect(page.getByRole('article')).toHaveCount(0)
+      const horse = page.locator('.rider')
+      await expect(horse).toHaveCount(1)
+      if (width === 390 || width === 1440) await expect(horse).toBeInViewport({ratio: 1})
+      const riderBox = (await horse.boundingBox())!
+      const cardBox = (await page.locator('.card').boundingBox())!
+      expect(riderBox.x + riderBox.width).toBeLessThan(cardBox.x)
+      expect(riderBox.y).toBeGreaterThan(cardBox.y)
+      if (width === 1440) {
+        expect(Math.abs(riderBox.x + riderBox.width/2 - 865)).toBeLessThan(10)
+        expect(Math.abs(riderBox.y + .98*riderBox.height - 850)).toBeLessThan(10)
+        expect(Math.abs(cardBox.x + cardBox.width/2 - 1140)).toBeLessThan(10)
+      }
       expect(await page.evaluate(() => [...document.images].every(image => image.naturalWidth > 0))).toBe(true)
       expect(await page.evaluate(() => [...document.fonts].every(face => face.status === 'loaded'))).toBe(true)
-      for (const file of ['favicon.svg', 'preview.png', 'paper.svg']) {
+      for (const file of ['favicon.svg', 'preview.png', 'paper.svg', 'mounted-trojan-01.png', 'coliseum-paper-sunset.png']) {
         const response = await page.request.get(file)
         expect(response.headers()['content-type']).toContain('image/')
       }
       const flip = page.getByRole('button', { name: 'Flip card' })
+      const front = page.locator('.face.front')
+      const reverse = page.locator('.face.reverse')
+      await expect(front).toBeVisible()
+      await expect(reverse).toBeHidden()
       await flip.focus()
       await page.keyboard.press('Space')
       await expect(flip).toHaveAttribute('aria-pressed', 'true')
+      await expect(front).toBeHidden()
+      await expect(reverse).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Scouting report' })).toBeVisible()
-      await expect(page.locator('.card')).toHaveCSS('transition-duration', '0s')
+      const flipped = (await horse.boundingBox())!
+      expect(flipped.x).toEqual(riderBox.x)
+      expect(flipped.width).toEqual(riderBox.width)
+      await expect(reverse).toHaveCSS('transition-duration', '0s')
       await page.keyboard.press('Enter')
       await expect(flip).toHaveAttribute('aria-pressed', 'false')
+      await expect(front).toBeVisible()
+      await expect(reverse).toBeHidden()
       if (width === 390) await checkAxe(page)
       let attempts = 0
       await page.route('https://script.google.com/**', route => {
@@ -68,7 +91,7 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
         await code.focus()
         await expect(code).toBeInViewport({ratio: 1})
         await expect(action).toBeInViewport({ratio: 1})
-        await expect(page.locator('#cauldron > g').first()).toBeInViewport({ratio: 1})
+        await expect(page.locator('.sunset-crop')).toBeInViewport({ratio: 1})
       }
       await code.fill(randomBytes(8).toString('hex'))
       await code.press('Enter')
@@ -79,10 +102,10 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await expect(view).toBeFocused()
       await expect(view).toBeInViewport({ratio: 1})
       await page.keyboard.press('Enter')
-      await expect(page.locator('#reply-title')).toBeFocused()
+      await expect(page.locator('#guest-name')).toBeFocused()
       await page.setViewportSize({width,height})
       await page.keyboard.press('Tab')
-      await expect(page.locator('#guest-name')).toBeFocused()
+      await expect(page.locator('#guest-email')).toBeFocused()
       const yes = page.getByRole('radio', { name: 'Count me in' })
       await yes.focus()
       await expect(yes).not.toBeChecked()
@@ -95,10 +118,11 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
   })
 }
 
-test('unavailable card art does not block code entry', async ({ page }) => {
-  await page.route('**/mortarboard.svg', route => route.abort())
+test('missing banner, rider and card artwork cannot block code entry', async ({ page }) => {
+  await page.route('**/{mortarboard.svg,coliseum-paper-sunset.png,mounted-trojan-01.png}', route => route.abort())
   await page.route('https://script.google.com/**', route => route.fulfill({ json: sample }))
   await page.goto('./')
+  await expect(page.locator('.sunset-crop img')).toBeHidden()
   await page.getByLabel('Enter invitation code').fill(randomBytes(8).toString('hex'))
   await page.getByRole('button', { name: 'RSVP', exact: true }).click()
   await expect(page.locator('#rsvp')).toBeVisible()

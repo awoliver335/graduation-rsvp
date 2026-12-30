@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Timer } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import { commencement, countdown, finish } from './graduationTime'
 
 export function Countdown() {
@@ -36,7 +36,7 @@ export function Countdown() {
       <CalendarDays />
       <time dateTime="2027-05-14T16:30:00-07:00">May 14, 2027 · 4:30 PM PT</time>
       {typeof display !== 'string' && <button aria-pressed={dateOnly} onClick={() => setDateOnly(!dateOnly)}>
-        {dateOnly && <Timer />}{dateOnly ? 'Countdown' : 'Date only'}
+        {dateOnly ? 'Show countdown' : 'Date only'}
       </button>}
     </div>
     {typeof display === 'string' ? <strong>{display}</strong> : !dateOnly &&

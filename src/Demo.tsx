@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { App, type AppProps } from './App'
-import { Card } from './Card'
+import type { AppProps } from './App'
+import { PaperSunset } from './Coliseum'
 import { isWebAppUrl } from './endpoint'
 import { googleRequest } from './network'
 import { demo, resetSamples, DEMO_CODES } from './preview'
@@ -20,20 +20,27 @@ export function Demo({ configuredUrl }: { configuredUrl: string }) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     })
   }
-  if (import.meta.env.MODE === 'screenshots') return <App request={demo}><Card/></App>
+  if (import.meta.env.MODE === 'screenshots') return <PaperSunset request={demo}/>
 
   const tools: AppProps['preview'] = {
     invalid: endpoint ? undefined : 'Choose a sample below, or use Google Sheet mode for a code from your tracker.',
+    hint: endpoint
+      ? <>Saves write to your Sheet · <a href="#samples">Settings</a></>
+      : <>Local demo · <a href="#samples">Try a sample invitation</a></>,
     entry: (choose, busy) => endpoint
-      ? <div className="demo-tools">
+      ? <div className="demo-tools" id="samples" tabIndex={-1}>
           <p><strong>Google Sheet mode</strong> Saves write to your Sheet. Check that Test mode is active.</p>
           <button disabled={busy} onClick={() => restart('')}>Back to demo</button>
         </div>
-      : <div className="demo-tools">
+      : <div className="demo-tools" id="samples" tabIndex={-1}>
           <p><strong>Local demo</strong> Sample replies stay in this tab.</p>
           <div className="samples">
             {Object.entries(DEMO_CODES).map(([label, code]) => <button key={code} disabled={busy} title={code}
-              onClick={() => choose(code)}>{label} sample</button>)}
+              onClick={() => {
+                history.replaceState(null, '', location.pathname)
+                window.scrollTo({ top: 0, behavior: 'instant' })
+                choose(code)
+              }}>{label} sample</button>)}
           </div>
           <GoogleMode configuredUrl={configuredUrl} busy={busy} connect={restart} />
         </div>,
@@ -45,7 +52,7 @@ export function Demo({ configuredUrl }: { configuredUrl: string }) {
         : <button disabled={busy} onClick={() => { resetSamples(); restart() }}>Reset demo</button>}
     </aside>,
   }
-  return <App key={revision} endpoint={endpoint} request={endpoint ? googleRequest(endpoint) : demo} preview={tools}><Card/></App>
+  return <PaperSunset key={revision} endpoint={endpoint} request={endpoint ? googleRequest(endpoint) : demo} preview={tools}/>
 }
 
 function GoogleMode({ configuredUrl, busy, connect }: {

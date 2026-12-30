@@ -120,7 +120,10 @@ function space_(sheet, endRow, endColumn) {
 }
 
 function plan_(book, settings) {
-  const plan = { fresh: [], legacy: [], replies: 0, pending: settings.reconcile === 'yes' };
+  const plan = {
+    fresh: [], legacy: [], replies: 0, pending: settings.reconcile === 'yes',
+    sheetZone: book.getSpreadsheetTimeZone(), scriptZone: Session.getScriptTimeZone()
+  };
   for (const name of Object.keys(HEADERS_)) {
     const sheet = book.getSheetByName(name);
     if (!sheet || !sheet.getLastRow()) {
@@ -152,6 +155,7 @@ function plan_(book, settings) {
         .filter(row => row.some(cell => cell !== '' && cell !== false)).map(row => row[0]);
       check_(new Set(ids).size === ids.length && ids.every(id => TYPES_.some(t => t.id === id)),
         'Review Events. Each event ID must be unique and recognized.');
+      plan.eventsComplete = ids.length === TYPES_.length;
     }
   }
   if (settings.sharedReady !== 'yes') {
@@ -163,13 +167,22 @@ function plan_(book, settings) {
   }
   check_(settings.sharedKey || plan.fresh.includes(RESPONSES_) || plan.legacy.includes(RESPONSES_),
     'Missing original shared key. Restore Script Properties before proceeding.');
+  plan.current = settings.sharedReady === 'yes' && settings.trackerId === book.getId() &&
+    !plan.fresh.length && !plan.legacy.length && plan.eventsComplete;
   return plan;
 }
 
 function setup_() {
   command_(({ book, settings }, ui) => {
     const plan = plan_(book, settings);
+    const zones = 'Spreadsheet time zone · ' + plan.sheetZone + '\nApps Script time zone · ' + plan.scriptZone +
+      (plan.sheetZone === PACIFIC_ && plan.scriptZone === PACIFIC_ ? '' :
+        '\nCheck both settings against ' + PACIFIC_ + '. Setup leaves them unchanged. Review event times and cutoffs before sharing.');
+    if (plan.current && !plan.pending) {
+      return 'Shared RSVP setup is current in ' + plan.mode + ' mode. No changes made.\n\n' + zones;
+    }
     const preview = [
+      zones,
       'Set up Events, RSVPs and Summary. Existing shared responses and event settings will be preserved.',
       plan.fresh.length ? 'Initialize ' + plan.fresh.join(', ') + '.' : '',
       plan.legacy.length ? 'Keep dated backups of ' + plan.legacy.join(', ') +
@@ -187,6 +200,11 @@ function setup_() {
       const current = owner_(true);
       check_(JSON.stringify(plan) === JSON.stringify(plan_(current.book, current.settings)),
         'Setup details changed. Preview the tracker again.');
+      if (plan.current) {
+        if (!acknowledged) return 'Live mode stays blocked until archived replies are reconciled.';
+        current.props.setProperty('reconcile', 'no');
+        return 'Review acknowledged. Check Events T2 before sharing.';
+      }
       return install_(current, plan, acknowledged);
     });
   }, true);
@@ -399,6 +417,21 @@ function doPost(e) {
   }
 }
 
+// Anonymous requests have no reliable IP or per-visitor identity. Use a temporary
+// Apps Script key if available, or group repeated guesses. Keep only short-lived
+// keyed counters. A shared or evicted cache bucket must never block a valid code.
+function failedCode_(key, hash) {
+  let visitor;
+  try { visitor = Session.getTemporaryActiveUserKey(); } catch (_) { /* anonymous */ }
+  const bucket = digest_(key, 'miss|' + Math.floor(Date.now() / 60000),
+    visitor ? 'visitor|' + visitor : 'guess|' + hash);
+  const cache = CacheService.getScriptCache();
+  const attempts = Number(cache.get(bucket) || 0);
+  if (attempts >= 8) return error_('limited');
+  cache.put(bucket, String(attempts + 1), 60);
+  return error_('invalid');
+}
+
 function guestRequest(request) {
   try {
     if (!request || !['lookup', 'save'].includes(request.action)) return error_('invalid');
@@ -407,13 +440,7 @@ function guestRequest(request) {
         (saving && (typeof request.payload !== 'string' || request.payload.length > 4096))) {
       return error_('validation');
     }
-    return withLock_(() => {
-      // No trustworthy per-user session exists in an anonymous Apps Script web
-      // app. Throttle globally under the same lock without retaining attempts.
-      const cache = CacheService.getScriptCache();
-      const bucket = 'shared-failures-' + Math.floor(Date.now() / 60000);
-      const attempts = Number(cache.get(bucket) || 0);
-      if (attempts >= 30) return error_('limited');
+    const reply = withLock_(() => {
       const settings = PropertiesService.getScriptProperties().getProperties();
       if (settings.sharedReady !== 'yes' || !settings.sharedKey || !settings.trackerId ||
           !settings.fridayHash || !settings.saturdayHash || settings.fridayHash === settings.saturdayHash) {
@@ -422,10 +449,7 @@ function guestRequest(request) {
       const code = normalize_(request.credential);
       const hash = digest_(settings.sharedKey, 'shared', code);
       const friday = equal_(settings.fridayHash, hash), saturday = equal_(settings.saturdayHash, hash);
-      if (!code || (!friday && !saturday)) {
-        cache.put(bucket, String(attempts + 1), 60);
-        return error_('invalid');
-      }
+      if (!code || (!friday && !saturday)) return failedCode_(settings.sharedKey, hash);
       const book = SpreadsheetApp.openById(settings.trackerId);
       const group = friday ? 'Friday' : 'Saturday';
       const state = snapshot_(book, settings);
@@ -437,6 +461,9 @@ function guestRequest(request) {
       if (data.mode !== state.mode) return error_('stale');
       return save_(state, data);
     });
+    // Slow repeated failures only after releasing the lock for other guests.
+    if (reply.error === 'limited') Utilities.sleep(300);
+    return reply;
   } catch (_) {
     // Never propagate sheet names, IDs, submitted fields or stack traces.
     return error_('unavailable');

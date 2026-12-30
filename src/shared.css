@@ -1,5 +1,4 @@
 @import './site.css';
-@import './stadium.css';
 @import './rsvp.css';
 
 @font-face {
@@ -54,11 +53,11 @@ button svg, a svg { width: 1.2em; height: 1.2em; flex: none }
   font-weight: 850;
   line-height: 1.2;
   box-shadow: 0 3px 0 var(--ink);
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+  transition: box-shadow .16s ease, background .16s ease;
 }
 .primary svg { stroke-width: 2.4 }
-.primary:enabled:hover { background: #ffda3c; box-shadow: 0 5px 0 var(--ink); transform: translateY(-2px) }
-.primary:enabled:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink) }
+.primary:enabled:hover { background: #ffda3c; box-shadow: 0 5px 0 var(--ink) }
+.primary:enabled:active { box-shadow: 0 1px 0 var(--ink), inset 0 2px #ab790040 }
 .error, [role=status]:not(:empty) { color: var(--red); font-weight: 700; margin: 1em 0; line-height: 1.45 }
 .backup { border-top: 1px solid var(--line); margin-top: 16px; padding: 18px 0; line-height: 1.45 }
 .backup .primary { margin-top: 14px; font-size: 1rem }

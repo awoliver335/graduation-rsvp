@@ -7,3 +7,8 @@ playwright-report/
 .local/
 *.log
 USC_Graduation_Website_Codex_Prompt.md
+Paper_Sunset_Kit*/
+Paper_Sunset_Kit*.zip
+Paper_Sunset_Codex_Prompt*.md
+events-private.tsv
+USC_Graduation_RSVP_Setup.pdf

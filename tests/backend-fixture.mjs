@@ -112,7 +112,8 @@ export function createTracker(seed = true) {
   const cache = new Map()
   const state = {
     data: {}, writes: [], alerts: [], menu: new Map(), active: true, user: 'owner',
-    held: false, now: Date.parse('2030-01-20T02:00:00Z'), zone: 'UTC',
+    held: false, now: Date.parse('2030-01-20T02:00:00Z'), delays: [],
+    zone: 'America/Los_Angeles', scriptZone: 'America/Los_Angeles',
   }
   const sheets = new Map()
   const book = {
@@ -156,7 +157,11 @@ export function createTracker(seed = true) {
       }, 'whenFormulaSatisfied setBackground setFontColor setRanges build'),
       flush() { assert.ok(state.held); state.onFlush?.() },
     },
-    Session: { getActiveUser: () => ({ getEmail: () => state.user }) },
+    Session: {
+      getActiveUser: () => ({ getEmail: () => state.user }),
+      getScriptTimeZone: () => state.scriptZone,
+      getTemporaryActiveUserKey: () => state.visitor || '',
+    },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperties: () => ({ ...props }), getProperty: key => props[key],
@@ -171,6 +176,7 @@ export function createTracker(seed = true) {
     }) },
     Utilities: {
       Charset: { UTF_8: 'utf8' }, getUuid: randomUUID, formatDate, parseDate,
+      sleep(ms) { assert.ok(!state.held); state.delays.push(ms) },
       computeHmacSha256Signature: (message, key) =>
         Array.from(new Int8Array(createHmac('sha256', key).update(message).digest())),
       base64EncodeWebSafe: bytes => Buffer.from(bytes).toString('base64url'),

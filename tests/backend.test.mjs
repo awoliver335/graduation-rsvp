@@ -72,12 +72,42 @@ test('owner setup previews, starts closed and remains safe to run after going Li
   t.data.Events[1][19] = 'Live'
   t.data.Events[1][11] = 'Keep this'
   assert.ok(save(t, { ...friday(), mode: 'Live' }).ok)
+  t.data.RSVPs[1][21] = 'Manual note'
+  t.data.Summary[2][14] = 'Owner calculation'
   const before = clone(t.data)
   const props = clone(t.props)
+  t.state.writes = []
   t.context.setup_()
+  assert.match(t.state.alerts.at(-1), /current in Live mode/)
+  assert.deepEqual(t.state.writes, [])
   assert.deepEqual(clone(t.data), before)
   assert.deepEqual(t.props, props)
   assert.equal(t.book.getSheetByName('RSVPs').getConditionalFormatRules().length, 1)
+})
+
+test('setup reports both time zones, warns on either mismatch and never changes the settings', () => {
+  const pacific = 'America/Los_Angeles'
+  for (const [zone, scriptZone] of [[pacific, pacific], ['Asia/Tokyo', pacific], [pacific, 'UTC']]) {
+    const t = createTracker(false)
+    Object.assign(t.state, { zone, scriptZone })
+    t.context.setup_()
+    const preview = t.state.alerts[0]
+    assert.ok(preview.includes('Spreadsheet time zone · ' + zone))
+    assert.ok(preview.includes('Apps Script time zone · ' + scriptZone))
+    assert.equal(preview.includes('Check both settings'), zone !== pacific || scriptZone !== pacific)
+    assert.equal(t.state.zone, zone)
+    assert.equal(t.state.scriptZone, scriptZone)
+    t.state.writes = []
+    t.context.setup_()
+    assert.ok(t.state.alerts.at(-1).includes(preview.split('\n\n')[0]))
+    assert.deepEqual(t.state.writes, [])
+  }
+  const t = legacyTracker()
+  const before = structuredClone(t.data)
+  t.state.confirm = () => { t.state.scriptZone = 'UTC'; return 'yes' }
+  t.context.setup_()
+  assert.match(t.state.alerts.at(-1), /changed/)
+  assert.deepEqual(t.data, before)
 })
 
 test('legacy preview preserves old tabs, additional columns, private notes and settings, blocks release until review', () => {
@@ -108,6 +138,7 @@ test('legacy preview preserves old tabs, additional columns, private notes and s
   t.data.Events[1][19] = 'Live'
   assert.equal(lookup(t).error, 'unavailable')
   const after = structuredClone(t.data)
+  t.state.writes = []
   let first = true
   t.state.confirm = () => { if (first) { first = false; return 'yes' } return 'no' }
   t.context.setup_()
@@ -117,6 +148,7 @@ test('legacy preview preserves old tabs, additional columns, private notes and s
   assert.ok(lookup(t).ok)
   assert.equal(t.props.reconcile, 'no')
   assert.deepEqual(t.data, after)
+  assert.deepEqual(t.state.writes, [])
 })
 
 test('conflicts, cancelled previews and intervening changes abort migration without replacing a sheet', () => {
@@ -192,7 +224,7 @@ test('two normalized codes only, keyed digests, no day labels, cross-assignment 
   assert.equal(save(t, { group: 'Friday', household: 'Prior entry' }, next).error, 'validation')
 })
 
-test('form POST and backup RPC accept only the narrow protocol, throttle unsuccessful attempts', () => {
+test('form POST and backup RPC accept only the narrow protocol', () => {
   const t = createTracker()
   const fields = invitation(t)
   assert.deepEqual(clone(t.context.guestRequest(fields)), lookup(t))
@@ -211,10 +243,44 @@ test('form POST and backup RPC accept only the narrow protocol, throttle unsucce
   for (const payload of ['{', 'null', '1', 'x'.repeat(4097)]) {
     assert.equal(t.post({ ...fields, action: 'save', payload }).error, 'validation')
   }
-  for (let i = 0; i < 30; i++) assert.equal(t.post({ ...fields, credential: freshKey() }).error, 'invalid')
-  assert.equal(lookup(t).error, 'limited')
-  t.state.now += 61000
+})
+
+test('failed attempts slow only repeat misses, never valid lookups, saves, retries or other visitors', () => {
+  const t = createTracker()
+  const visitor = t.state.visitor = randomUUID()
+  const miss = () => ({ action: 'lookup', credential: randomUUID() })
+  for (let i = 0; i < 8; i++) assert.deepEqual(t.post(miss()), { ok: false, error: 'invalid' })
+  assert.deepEqual(clone(t.context.guestRequest(miss())), { ok: false, error: 'limited' })
+  assert.deepEqual(t.state.delays, [300])
+  assert.ok(!JSON.stringify([...t.cache]).includes(visitor))
   assert.ok(lookup(t).ok)
+  const first = friday()
+  assert.ok(save(t, first).ok)
+  assert.ok(save(t, first).ok)
+  assert.ok(lookup(t, 'Saturday').ok)
+  assert.deepEqual(t.state.delays, [300])
+  t.state.visitor = randomUUID()
+  assert.equal(t.post(miss()).error, 'invalid')
+  t.state.visitor = visitor
+  assert.equal(t.post(miss()).error, 'limited')
+  t.state.now += 61000
+  assert.equal(t.post(miss()).error, 'invalid')
+})
+
+test('anonymous fallback buckets normalized guesses without storing their values or blocking a later rotation', () => {
+  const t = createTracker()
+  const wrong = randomUUID()
+  const fail = credential => t.post({ action: 'lookup', credential })
+  for (let i = 0; i < 8; i++) assert.equal(fail(wrong).error, 'invalid')
+  t.context.Session.getTemporaryActiveUserKey = () => { throw new Error('unavailable') }
+  const normalized = wrong.toUpperCase().replaceAll('-', ' ')
+  assert.equal(fail(normalized).error, 'limited')
+  assert.equal(fail(randomUUID()).error, 'invalid')
+  assert.ok(!JSON.stringify([...t.cache]).toUpperCase().includes(normalized.replaceAll(' ', '')))
+  assert.ok(lookup(t).ok)
+  assert.ok(codes(t, wrong).ok)
+  assert.equal(fail(normalized).group, 'Friday')
+  assert.deepEqual(t.state.delays, [300])
 })
 
 test('both lookups and save receipts redact guest details, unconfirmed logistics and unrelated events', () => {
@@ -410,6 +476,20 @@ test('Pacific cutoff is inclusive and a closed event cannot be changed by editin
   t.state.now = Date.parse('2030-07-20T01:00:00Z')
   t.data.Events[2][10] = '2030-07-19 18:00'
   assert.equal(lookup(t).events[1].closed, true)
+})
+
+test('a closed dinner keeps the original companion when only the ceremony is edited', () => {
+  const t = createTracker()
+  const first = friday()
+  assert.ok(save(t, first).ok)
+  t.data.Events[2][10] = '2030-01-19 18:00'
+  const change = edit(first)
+  change.answers = [answer('ceremony', 0), answer('dinner', 0)]
+  assert.deepEqual(save(t, change), { ok: false, error: 'closed', eventId: 'dinner' })
+  assert.deepEqual(totals(t), [3, 2, 0])
+  assert.ok(save(t, { ...change, answers: [answer('ceremony', 0)] }).ok)
+  assert.deepEqual(totals(t), [0, 2, 0])
+  assert.equal(records(t)[0][10], first.answers[1].companion)
 })
 
 test('free text stays literal and safe on resave', () => {

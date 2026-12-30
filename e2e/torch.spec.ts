@@ -11,9 +11,10 @@ async function freeze(page: Page) {
   await page.clock.pauseAt(new Date('2027-05-14T23:29:58Z'))
   await page.goto('./')
   await expect(code(page)).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
 }
 
-test('only a verified lookup lights the cauldron, exactly at contact and once per invitation', async ({page}) => {
+test('only a verified lookup starts the salute and lights the burner once per invitation', async ({page}) => {
   let requests = 0
   let resume!: () => void
   const gate = new Promise<void>(resolve => { resume = resolve })
@@ -27,7 +28,9 @@ test('only a verified lookup lights the cauldron, exactly at contact and once pe
   await freeze(page)
   const svg = page.locator('.landscape')
   const flame = page.locator('[data-fx=fire]')
-  const pilot = page.locator('[data-fx=pilot]')
+  const arm = page.locator('[data-fx=salute]')
+  const resting = await arm.getAttribute('transform')
+  const initialRider = await page.locator('.rider').boundingBox()
   const typed = randomBytes(6).toString('hex')
   await code(page).fill(typed)
   await code(page).press('Enter')
@@ -44,7 +47,7 @@ test('only a verified lookup lights the cauldron, exactly at contact and once pe
   await expect(page.locator('#hint')).toHaveText('Checking your code…')
   await code(page).press('Enter')
   await page.clock.runFor(1800)
-  await expect(svg).toHaveAttribute('data-phase','idle')
+  await expect(svg).toHaveAttribute('data-phase','checking')
   expect(requests).toBe(3)
   await svg.evaluate(el => {
     el.dataset.transitions = ''
@@ -55,26 +58,43 @@ test('only a verified lookup lights the cauldron, exactly at contact and once pe
   resume()
   await expect(page.locator('.entry [role=status]')).toHaveText('Invitation unlocked.')
   await expect(page.locator('article')).toBeVisible()
-  await expect(page.locator('#torchbearer')).toBeInViewport({ratio: 1})
-  await page.clock.runFor(400)
-  await expect(svg).toHaveAttribute('data-phase','approach')
-  const raised = await pilot.getAttribute('transform')
-  await page.clock.runFor(400)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(svg).toHaveAttribute('data-phase','salute')
+  await page.clock.runFor(405)
+  expect(await arm.getAttribute('transform')).not.toBe(resting)
+  expect(await page.locator('.rider').boundingBox()).toEqual(initialRider)
   await expect(flame).toHaveAttribute('opacity','0')
-  expect(await pilot.getAttribute('transform')).not.toBe(raised)
-  await page.clock.runFor(50)
+  await page.clock.runFor(100)
   await expect(svg).toHaveAttribute('data-phase','ignition')
   await expect(flame).toHaveAttribute('opacity','1')
-  // Compare rendered screen pixels on the shared rim, independent of crop/scale.
-  const gap = await pilot.evaluate(element => {
-    const tip = (element as SVGGraphicsElement).getScreenCTM()!
-    const bowl = document.querySelector<SVGGraphicsElement>('#cauldron > g')!.getScreenCTM()!
-    const rim = new DOMPoint(-53, 0).matrixTransform(bowl)
-    return Math.hypot(tip.e-rim.x,tip.f-rim.y)
-  })
-  expect(gap).toBeLessThan(1)
-  await page.clock.runFor(700)
+  // Rotate during ignition. Compare the rendered origin of the flame to
+  // the actual source pixel on the centred and cropped panorama.
+  for (const [width,height] of [[390,844],[844,390],[320,568],[768,1024],[1440,1093]]) {
+    await page.setViewportSize({width,height})
+    await page.clock.runFor(45)
+    const position = await flame.evaluate(el => {
+      const art = document.querySelector('.sunset-crop img')!.getBoundingClientRect()
+      const expectedX = art.left + 836 * art.width / 1672
+      const expectedY = art.top + 8 * art.height / 312
+      const tip = (el as SVGGraphicsElement).getScreenCTM()!
+      const label = document.querySelector('.masthead > span')!.getBoundingClientRect()
+      const fire = el.getBoundingClientRect()
+      return {
+        error: Math.hypot(tip.e - expectedX, tip.f - expectedY),
+        clear: fire.top > 0 && (fire.left > label.right || fire.top > label.bottom),
+        scroll: scrollY, overflow: document.documentElement.scrollWidth > innerWidth,
+      }
+    })
+    expect(position.error).toBeLessThan(.5)
+    expect(position.clear).toBe(true)
+    expect(position.scroll).toBe(0)
+    expect(position.overflow).toBe(false)
+  }
+  await page.clock.runFor(905)
   await expect(svg).toHaveAttribute('data-phase','settled')
+  expect(await arm.getAttribute('transform')).toBe(resting)
+  await button(page,'Flip card').evaluate(b => (b as HTMLButtonElement).click())
+  await page.clock.runFor(1300)
   await page.locator('#guest-name').fill('Sample Guest')
   await page.locator('#guest-email').fill('sample@example.org')
   await page.getByRole('radio').first().evaluate(input => (input as HTMLInputElement).click())
@@ -89,23 +109,32 @@ test('only a verified lookup lights the cauldron, exactly at contact and once pe
   await expect(svg).toHaveAttribute('data-lit','false')
 })
 
-test('motion can be paused, goes dormant offscreen and respects a preference change', async ({page, isMobile}) => {
-  await page.goto('./')
-  const pause = button(page,'Pause motion')
-  if (isMobile) await pause.tap()
-  else await pause.click()
-  await expect(page.locator('.panorama')).toHaveAttribute('data-static','true')
-  expect(await page.locator('.landscape').evaluate(svg => svg.getAnimations({subtree:true}).length)).toBe(0)
-  await button(page,'Resume motion').click()
-  await page.setViewportSize({width:390,height:540})
-  await page.evaluate(() => window.scrollTo({top:document.body.scrollHeight,behavior:'instant'}))
-  await expect(page.locator('.panorama')).toHaveAttribute('data-visible','false')
-  await expect(page.locator('.sway').first()).toHaveCSS('animation-play-state','paused')
+test('leaving the banner or enabling reduced motion settles the salute without replay', async ({page, isMobile}) => {
+  await page.setViewportSize({width:390,height:844})
+  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
+  await freeze(page)
+  const svg = page.locator('.landscape')
+  await code(page).fill(randomBytes(6).toString('hex'))
+  if (isMobile) await button(page,'RSVP').tap()
+  else await code(page).press('Enter')
+  await expect(svg).toHaveAttribute('data-phase','salute')
+  await page.clock.runFor(165)
+  await button(page,'View RSVP').evaluate(b => (b as HTMLButtonElement).click())
+  await expect(page.locator('#guest-name')).toBeFocused()
+  await expect(svg).toHaveAttribute('data-phase','settled')
   await page.evaluate(() => window.scrollTo({top:0,behavior:'instant'}))
-  await expect(page.locator('.sway').first()).toHaveCSS('animation-play-state','running')
+  await page.clock.runFor(100)
+  await expect(svg).toHaveAttribute('data-phase','settled')
+  await button(page,'Enter another code').evaluate(b => (b as HTMLButtonElement).click())
+  await expect(svg).toHaveAttribute('data-lit','false')
+  await code(page).fill(randomBytes(6).toString('hex'))
+  await code(page).press('Enter')
+  await expect(svg).toHaveAttribute('data-phase','salute')
   await page.emulateMedia({reducedMotion:'reduce'})
-  await expect(pause).toHaveCount(0)
-  await expect(page.locator('.panorama')).toHaveAttribute('data-static','true')
+  await expect(svg).toHaveAttribute('data-phase','settled')
+  await expect(svg).toHaveAttribute('data-lit','true')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await expect(svg).toHaveAttribute('data-phase','settled')
 })
 
 for (const timezoneId of ['America/Los_Angeles','Asia/Tokyo']) {
@@ -121,7 +150,7 @@ for (const timezoneId of ['America/Los_Angeles','Asia/Tokyo']) {
       await expect(timer).toHaveCount(0)
       await expect(page.locator('time')).toHaveText('May 14, 2027 · 4:30 PM PT')
       await page.clock.runFor(1000)
-      await button(page,'Countdown').evaluate(b => (b as HTMLButtonElement).click())
+      await button(page,'Show countdown').evaluate(b => (b as HTMLButtonElement).click())
       await expect(timer.locator('b')).toHaveText(['00','00','00','01'])
       await page.clock.runFor(1000)
       await expect(page.getByText('It’s graduation time! Fight On!')).toBeVisible()

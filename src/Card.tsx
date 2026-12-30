@@ -18,7 +18,7 @@ export function Card() {
   const [flipped, setFlipped] = useState(false)
   return <div className="collectible">
     <div className="tilt">
-      <div className={'card' + (flipped ? ' is-flipped' : '')} id="collectible">
+      <div className="card" id="collectible">
         <div className="face front" aria-hidden={flipped}>
           <div className="field">
             <img className="scene" src={path + artwork.file} alt={artwork.description} />

@@ -15,6 +15,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 // Simulate an unreadable Pages lookup and the Apps Script callback API. Both the
 // fallback POST and subsequent RPCs run Code.gs against the same disposable Sheet.
 async function offerBackup(page: Page, group: 'Friday' | 'Saturday') {
+  expect(guest).not.toMatch(/mounted-trojan|coliseum-paper-sunset|data:image\/png|<script[^>]*src=/i)
   const tracker = createTracker()
   const code = tracker.codes[group]
   const calls: string[] = []
@@ -135,7 +136,7 @@ test('Google backup opens without credentials, lights only after re-entry and re
   expect(saves[0] === saves[1]).toBe(true)
   expect(tracker.state.writes).toHaveLength(1)
   expect(await landscape(page).evaluate(svg => Reflect.get(svg, 'phases').filter((phase: string) => phase !== 'idle')))
-    .toEqual(['approach', 'ignition', 'settled'])
+    .toEqual(['settled'])
   await expect(page.getByRole('link', { name: /Back to Austin/ })).toHaveAttribute('href', 'https://awoliver335.github.io/graduation-rsvp/')
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
 })

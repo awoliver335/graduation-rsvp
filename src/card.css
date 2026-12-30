@@ -1,23 +1,26 @@
-.collectible { width: min(92%, 332px); justify-self: center; container-type: inline-size; animation: deal .66s .08s ease-out both }
+.collectible { width: 100%; justify-self: center; container-type: inline-size; animation: deal .66s .08s ease-out both }
 .tilt { position: relative; transform: rotate(5.5deg); perspective: 1500px; transition: transform .3s ease }
 .tilt:hover { transform: rotate(4.5deg) translateY(-3px) }
 .card {
   width: 100%;
   aspect-ratio: 500 / 658;
-  transform-style: preserve-3d;
-  transition: transform .56s cubic-bezier(.34,.07,.12,1);
   position: relative;
 }
-.card.is-flipped { transform: rotateY(180deg) }
+/* Turn each face and switch visibility edge-on. WebKit can paint a mirrored
+   reverse through a composited parent when relying on backface culling alone. */
 .face {
   position: absolute; inset: 0;
   background: #fff6db;
   backface-visibility: hidden;
+  transition: transform .56s ease-in-out, visibility 0s .28s;
   border-radius: 3.2cqw;
   box-shadow: inset 0 0 0 1px #6344254d, 0 1px #b49664, 0 2px #e4cca3, 0 3px #ba9966,
     0 3px 7px #3e1c002b, 3px 17px 18px -8px #451e0036, 6px 34px 44px -22px #521b003d;
   padding: 3.5cqw;
 }
+.face[aria-hidden="true"] { visibility: hidden }
+.front[aria-hidden="true"] { transform: rotateY(180deg) }
+.reverse[aria-hidden="true"] { transform: rotateY(-180deg) }
 .face::after { opacity: .42; border-radius: inherit }
 .field, .report {
   height: 100%;
@@ -59,7 +62,6 @@
 .flip svg { color: var(--red); transition: transform .3s ease }
 .flip:hover svg { transform: rotate(90deg) }
 .collectible [role=status].sr-only { margin: 0 }
-.reverse { transform: rotateY(180deg) }
 .report { padding: 7cqw; color: var(--paper); display: flex; flex-direction: column; justify-content: space-between }
 .report > span { text-transform: uppercase; font-weight: 750; font-size: 4cqw; letter-spacing: .14em; color: var(--gold) }
 .report h2 { font: 400 10cqw/1.12 var(--display); text-transform: uppercase }
@@ -71,7 +73,17 @@
 .route svg:nth-child(2) { width: 50cqw }
 @keyframes deal { from { transform: rotate(-3deg) translateY(12px); opacity: 0 } }
 
-@media (max-width: 740px) {
-  .collectible { width: min(82%, 312px) }
-  .tilt { transform: rotate(4deg) }
+@container (max-width: 216px) {
+  .flip { margin-top: 8px; padding: 0 4px; gap: 6px; font-size: .89rem }
+  .report { padding: 5cqw }
+  .report > span { font-size: max(4cqw, .5rem); letter-spacing: .055em }
+  .report h2 { font-size: 9cqw }
+  .report dl > div { padding: 2.3cqw 0 }
+  .report dt { font-size: max(4.8cqw, .56rem) }
+  .report dd { font-size: max(6.65cqw, .67rem); line-height: 1.12 }
+  .serial { font-size: max(3.45cqw, .54rem) }
+  .card-year { font-size: 4cqw; letter-spacing: .09em }
+}
+@container (max-width: 174px) {
+  .route { display: none }
 }

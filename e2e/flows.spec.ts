@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Route } from '@playwright/test'
 import { createTracker } from '../tests/backend-fixture.mjs'
 import type { Submission } from '../src/protocol'
 
@@ -88,13 +88,41 @@ async function requestTwo(page: Page, event: 'Dinner' | 'Party') {
   await expect(ticket(page, event)).toContainText('Choose a count of 2 or fewer.')
   await save(page).click()
   await expect(count(page, event)).toBeFocused()
+  await expect(count(page, event)).toHaveAccessibleDescription('Choose a count of 2 or fewer.')
   await count(page, event).fill('2')
   await save(page).click()
   await expect(page.getByLabel('Companion’s full name')).toBeFocused()
+  await expect(page.getByLabel('Companion’s full name')).toHaveAccessibleDescription('Enter your companion’s full name.')
   await page.getByLabel('Companion’s full name').fill('Sample Companion')
 }
 
 test.use({ reducedMotion: 'reduce' })
+
+test('a late lookup after timeout cannot replace a newer invitation', async ({ page }) => {
+  await page.clock.install()
+  const { codes, tracker, rows } = await setup(page)
+  let capture!: (route: Route) => void
+  const waiting = new Promise<Route>(resolve => { capture = resolve })
+  await page.route(endpoint, capture, { times: 1 })
+  await codeBox(page).fill(codes.Friday)
+  await button(page, 'RSVP').click()
+  const delayed = await waiting
+  const reply = tracker.post(Object.fromEntries(new URLSearchParams(delayed.request().postData() || '')))
+  expect(reply.group).toBe('Friday')
+  await expect(button(page, 'RSVP')).toBeDisabled()
+  await page.clock.fastForward(20_100)
+  await expect(page.getByRole('alert')).toContainText('couldn’t read your invitation')
+  expect(await codeBox(page).inputValue() === codes.Friday).toBe(true)
+  await expect(page.locator('#rsvp')).toHaveCount(0)
+  await unlock(page, codes.Saturday)
+  await delayed.fulfill({ json: reply, headers: { 'access-control-allow-origin': '*' } })
+  await identify(page)
+  await no(page, 'Party').check()
+  await submit(page)
+  await expect(ticket(page, 'Ceremony')).toHaveCount(0)
+  await expect(ticket(page, 'Dinner')).toHaveCount(0)
+  expect(rows().map(row => row[1])).toEqual(['Saturday'])
+})
 
 test('two codes, one email, independent counts, receipts and same-session edits', async ({ page }) => {
   const { codes, rows, saves, totals } = await setup(page)
@@ -138,6 +166,7 @@ test('two codes, one email, independent counts, receipts and same-session edits'
   expect(saves[0].editKey !== saves[1].editKey).toBe(true)
   await button(page, 'Edit my RSVP').click()
   await expect(page.getByLabel('Email address')).not.toBeEditable()
+  await expect(page.getByLabel('Email address')).toHaveAccessibleDescription('Contact Austin to change your email address.')
   await expect(count(page, 'Party')).toHaveValue('2')
   await button(page, 'Remove one guest').click()
   await expect(page.getByLabel('Companion’s full name')).toHaveCount(0)
@@ -155,13 +184,18 @@ test('requirements apply to declines and either Friday event may be attended alo
   const { codes, ceremony, rows, saves } = await setup(page)
   ceremony[16] = 4
   await unlock(page, codes.Friday)
+  await save(page).click()
+  await expect(yes(page, 'Ceremony')).toHaveAccessibleDescription('Please choose an answer.')
+  await expect(no(page, 'Dinner')).toHaveAccessibleDescription('Please choose an answer.')
   await no(page, 'Ceremony').check()
   await no(page, 'Dinner').check()
   await save(page).click()
   await expect(page.getByLabel('Full name', { exact: true })).toBeFocused()
+  await expect(page.getByLabel('Full name', { exact: true })).toHaveAccessibleDescription('Enter your full name.')
   await identify(page, 'invalid')
   await save(page).click()
   await expect(page.getByLabel('Email address')).toBeFocused()
+  await expect(page.getByLabel('Email address')).toHaveAccessibleDescription('Enter a valid email address.')
   expect(saves).toHaveLength(0)
   await identify(page)
   await submit(page)
@@ -221,11 +255,14 @@ test('a cutoff during editing cannot partially save Friday or prevent a dinner r
   await save(page).click()
   await expect(error(page)).toContainText('window has closed')
   await expect(ticket(page, 'Ceremony')).toContainText('RSVP closed')
+  await expect(ticket(page, 'Ceremony')).toContainText('No answer on this form.')
+  await expect(ticket(page, 'Ceremony')).not.toContainText('0 attending')
   await expect(yes(page, 'Dinner')).toBeChecked()
   expect(rows()).toHaveLength(0)
   await submit(page)
   expect(saves[1].answers.map(a => a.id)).toEqual(['dinner'])
   expect(rows()[0].slice(4, 8)).toEqual(['Closed', 0, 'Yes', 1])
+  await expect(ticket(page, 'Ceremony')).toContainText('No answer on this form.')
 
   await button(page, 'Enter another code').click()
   Object.assign(dinner, { 5: 'Changed venue', 14: true })
@@ -234,6 +271,41 @@ test('a cutoff during editing cannot partially save Friday or prevent a dinner r
   await expect(ticket(page, 'Dinner')).toContainText('Changed venue')
   await expect(yes(page, 'Dinner')).toBeEnabled()
 })
+
+for (const original of ['Yes', 'No'] as const) {
+  test('a closed ceremony keeps its saved ' + original + ' when dinner changes', async ({ page }) => {
+    const { codes, ceremony, rows, saves } = await setup(page)
+    await unlock(page, codes.Friday)
+    await identify(page)
+    const attending = original === 'Yes'
+    const choice = attending ? yes : no
+    const opposite = attending ? no : yes
+    const expectedCount = attending ? 3 : 0
+    const expectedText = attending ? 'Confirmed · 3 attending' : 'Can’t make it · 0 attending'
+    await choice(page, 'Ceremony').check()
+    if (attending) await count(page, 'Ceremony').fill('3')
+    await no(page, 'Dinner').check()
+    await submit(page)
+
+    await button(page, 'Edit my RSVP').click()
+    await opposite(page, 'Ceremony').check()
+    await yes(page, 'Dinner').check()
+    ceremony[10] = deadline
+    await save(page).click()
+    await expect(error(page)).toContainText('window has closed')
+    await expect(ticket(page, 'Ceremony')).toContainText('Your saved answer stays the same.')
+    await expect(ticket(page, 'Ceremony')).toContainText(expectedText)
+    await expect(ticket(page, 'Ceremony').getByRole('radio')).toHaveCount(0)
+    await expect(yes(page, 'Dinner')).toBeChecked()
+    expect(rows()[0].slice(4, 8)).toEqual([original, expectedCount, 'No', 0])
+
+    await submit(page)
+    await expect(ticket(page, 'Ceremony')).toContainText(expectedText)
+    expect(saves[2].answers.map(a => a.id)).toEqual(['dinner'])
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0].slice(4, 8)).toEqual([original, expectedCount, 'Yes', 1])
+  })
+}
 
 test('double click, timeout, lost receipt and unrelated acknowledgment keep the original retry identity', async ({ page }) => {
   const { codes, faults, saves, rows } = await setup(page)

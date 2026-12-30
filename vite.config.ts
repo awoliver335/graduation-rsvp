@@ -10,7 +10,11 @@ export default defineConfig(({ mode }) => {
     base: '/graduation-rsvp/',
     define: { __ENDPOINT__: JSON.stringify(url) },
     server: {
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.local/**', '**/USC_Graduation_Website_Codex_Prompt.md'] },
+      fs: { deny: [
+        '.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.local/**', '**/USC_Graduation_Website_Codex_Prompt.md',
+        '**/Paper_Sunset_Kit*/**', '**/Paper_Sunset_Kit*.zip', '**/Paper_Sunset_Codex_Prompt*.md',
+        '**/events-private.tsv', '**/USC_Graduation_RSVP_Setup.pdf',
+      ] },
     },
     build: { sourcemap: false },
   }

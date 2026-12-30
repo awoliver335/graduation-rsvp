@@ -1,80 +1,79 @@
-// Everything here is in the stadium's 460-unit coordinate system. Hands, feet
-// and prop are pinned to world positions, so the crop never changes the handoff.
-export const contact = 820
-export const duration = 1500
-const rad = Math.PI / 180
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-function ease(t: number, from: number, to: number) {
-  const u = Math.max(0, Math.min(1, (t - from) / (to - from)))
-  return u * u * (3 - 2 * u)
+// Both pieces use their original PNG coordinates. Only the clipped arm moves.
+// One clock drives the salute and ignition so no timer can authorize a guest.
+const catchTime = 460
+const end = 1480
+const smooth = (t: number, from: number, to: number) => {
+  const x = Math.min(1, Math.max(0, (t - from) / (to - from)))
+  return x * x * (3 - 2 * x)
 }
 
-type Point = [number, number]
-// Bend a pair of bones between fixed endpoints, with opposite bends for arm and legs.
-function joint([x,y]: Point, [u,v]: Point, length: number, side: number): Point {
-  const dx = u-x, dy = v-y
-  const d = Math.max(.01, Math.hypot(dx, dy))
-  const h = side * Math.sqrt(Math.max(0, length*length - d*d/4)) / d
-  return [(x+u)/2 - dy*h, (y+v)/2 + dx*h]
-}
-const segment = (a: Point, b: Point) => 'M' + a + 'L' + b
+export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking: boolean) {
+  const section = banner.closest('main')!
+  const part = (name: string) => section.querySelector<SVGElement>('[data-fx="' + name + '"]')!
+  const arm = part('salute'), glint = part('glint'), edge = part('edge'), elbow = part('elbow')
+  const flame = part('fire'), heart = part('heart'), glow = part('glow'), stone = part('stone')
+  const sparks = [...banner.querySelectorAll<SVGElement>('.ember')]
 
-export function drawTorch(svg: SVGSVGElement) {
-  const parts = Object.fromEntries([...svg.querySelectorAll<SVGElement>('[data-fx]')].map(el => [el.dataset.fx!, el]))
-  const move = (name: string, x: number, y: number, angle=0, scale=1) =>
-    parts[name].setAttribute('transform', 'translate('+x+' '+y+') rotate('+angle+') scale('+scale+')')
-  const opacity = (name: string, value: number) => parts[name].setAttribute('opacity', String(value))
-  const line = (name: string, a: Point, b: Point) => parts[name].setAttribute('d', segment(a, b))
-  return (t: number) => {
-    const stride = ease(t, 15, 515)
-    const reach = ease(t, 160, 575)
-    const tip = ease(t, 535, contact)
-    const settle = ease(t, 920, 1440)
-    const lean = reach * (1-settle)
-    const x = -140 + stride * 51
-    const y = 163 - 4 * Math.sin(2 * Math.PI * stride) + 1.6 * Math.sin(Math.PI * settle)
-    for (const leg of ['front', 'back']) {
-      const front = leg === 'front'
-      const phase = front ? ease(t, 15, 305) : ease(t, 232, 530)
-      const step = Math.sin(phase * Math.PI)
-      const hip: Point = [x + (front ? 6 : -6), y]
-      const foot: Point = [lerp(-140,-89,phase) + (front ? 15 : -16), 212-step*13]
-      const knee = joint(hip, foot, 27, -1)
-      line(leg+'Thigh', hip, knee)
-      line(leg+'Calf', knee, foot)
-      line(leg+'Shin', [lerp(knee[0],foot[0],.2),lerp(knee[1],foot[1],.2)], foot)
-      move(leg+'Boot', ...foot, (front ? -12 : 46)*step)
-    }
-    move('body', x, y, 7*lean)
-    move('cape', x-7+lean*4, y-36, 12*Math.sin(stride*Math.PI)+lean*5-4*Math.sin(settle*Math.PI))
-    move('head', x+lean*5, y-52, -11*lean+tip*(1-settle)*9)
-    const shoulder: Point = [x+7+lean*4,y-33]
-    const wrist: Point = [x+25+10*reach+6*tip-16*settle, y-14-44*reach+9.5*tip+34*settle]
-    const elbow = joint(shoulder, wrist, 21, 1)
-    line('upperArm',shoulder,elbow)
-    line('forearm',elbow,wrist)
-    line('bracer',[lerp(elbow[0],wrist[0],.28),lerp(elbow[1],wrist[1],.28)],wrist)
-    // At contact the wrist is (-48,114.5). The end of the 31-unit shaft
-    // touches the left lip at (-21.15,130). Retract after the fire catches.
-    const angle = 24 - 13*reach + 109*tip - 83*settle
-    move('torch',...wrist,angle)
-    move('hand',...wrist,angle-60)
-    const endX = wrist[0]+31*Math.sin(angle*rad)
-    const endY = wrist[1]-31*Math.cos(angle*rad)
-    move('pilot',endX,endY,-10 + 19*tip,1-ease(t,contact, 905))
-    const ignited = t >= contact
-    const growth = ease(t,contact,1180)
-    const flare = Math.sin(Math.PI*ease(t, contact, 1370))
-    const lift = ease(t,contact,1010)
-    move('fire',lerp(-21,32,growth),130,0,ignited ? .07+.89*growth+flare*.12 : 0)
-    opacity('fire',ignited ? 1 : 0)
-    opacity('halo', .74*lift+.24*flare)
-    opacity('reflection',.65*growth+.18*flare)
-    if (svg.dataset.lit !== String(ignited)) svg.dataset.lit = String(ignited)
-    svg.dataset.phase = t <= 0 ? 'idle' : t < contact ? 'approach' : t < duration ? 'ignition' : 'settled'
-    for (let i=0; i<10; i++) {
-      const progress = ease(t, contact+66+i*12, 1310+(i%4)*47)
-      move('spark'+i, 28+Math.sin(i*8.1)*(21+67*progress),128-progress*(76+i%5*13),i*37,Math.sin(progress*Math.PI))
-    }
+  function draw(t: number) {
+    const lit = unlocked && t >= catchTime
+    const phase = !unlocked ? (checking ? 'checking' : 'idle')
+      : !lit ? 'salute' : t < end ? 'ignition' : 'settled'
+    if (banner.dataset.phase !== phase) banner.dataset.phase = phase
+    if (banner.dataset.lit !== String(lit)) banner.dataset.lit = String(lit)
+
+    const reach = smooth(t, 0, 415) - smooth(t, 615, 1250)
+    const flash = smooth(t, 175, 410) - smooth(t, 465, 750)
+    arm.setAttribute('transform', 'rotate(' + 12 * reach + ' 308 266)')
+    elbow.setAttribute('opacity', String(Math.min(1, 6 * reach)))
+    edge.setAttribute('opacity', String(.92 * flash))
+    glint.setAttribute('transform', 'translate(189 11) scale(' + flash + ')')
+    const rise = smooth(t, catchTime, 805)
+    const crest = smooth(t, 555, 800) - smooth(t, 800, 1220)
+    flame.setAttribute('opacity', lit ? '1' : '0')
+    flame.setAttribute('transform', 'scale(' + (rise + .07 * crest) + ' ' + (rise + .17 * crest) + ')')
+    heart.setAttribute('transform', 'scale(1 ' + (.8 + .2 * smooth(t, 685, 1060)) + ')')
+    glow.setAttribute('opacity', String(rise * .64 + crest * .35))
+    stone.setAttribute('opacity', String(.46 * smooth(t, 550, 1090) + .36 * crest))
+    sparks.forEach((spark, i) => {
+      const flight = smooth(t, 615 + i * 53, 1120 + i * 57)
+      const x = (i % 2 ? 1 : -1) * (7 + flight * (14 + i * 2))
+      spark.setAttribute('transform', 'translate(' + x + ' ' + (-6 - flight * (40 + 6 * (i % 3))) + ')')
+      spark.setAttribute('opacity', String(4 * flight * (1 - flight)))
+    })
   }
+
+  const preference = matchMedia('(prefers-reduced-motion: reduce)')
+  if (!unlocked || document.hidden || preference.matches) {
+    draw(unlocked ? end : 0)
+    return
+  }
+
+  let frame = 0
+  const start = performance.now()
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) settle()
+  })
+  function cleanup() {
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+    document.removeEventListener('visibilitychange', settle)
+    preference.removeEventListener('change', settle)
+  }
+  function settle() {
+    cleanup()
+    draw(end)
+  }
+  function tick(now: number) {
+    const elapsed = now - start
+    if (elapsed >= end) return settle()
+    draw(elapsed)
+    frame = requestAnimationFrame(tick)
+  }
+  // Leaving the scene finishes it. Coming back never restarts it.
+  draw(0)
+  observer.observe(banner.parentElement!)
+  document.addEventListener('visibilitychange', settle)
+  preference.addEventListener('change', settle)
+  frame = requestAnimationFrame(tick)
+  return cleanup
 }

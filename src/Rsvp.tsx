@@ -48,7 +48,7 @@ function Details({ event, receipt }: { event: Occasion, receipt: boolean }) {
         {event.directions && <p><strong>Directions</strong> {event.directions}</p>}
         {event.parking && <p><strong>Parking</strong> {event.parking}</p>}
         {event.access && <p><strong>Accessibility</strong> {event.access}</p>}
-        {event.cutoff && <p className="deadline">RSVP by {event.cutoff}</p>}
+        {event.cutoff && !event.closed && <p className="deadline">RSVP by {event.cutoff}</p>}
       </>}
       {event.id === 'ceremony' && <>
         <p className="ceremony-note">This helps Austin plan and doesn’t reserve a USC seat.</p>
@@ -66,7 +66,10 @@ function Result({ event, answer }: { event: Occasion, answer?: Draft }) {
   return <>
     {attending && <strong className="confirmed"><Check />Confirmed · {Number(answer.count)} attending</strong>}
     {answer?.status === 'No' && <strong>Can’t make it · 0 attending</strong>}
-    {event.closed && <strong>RSVP closed</strong>}
+    {event.closed && <p className="closed">
+      <strong>RSVP closed</strong>
+      {answer ? 'Your saved answer stays the same.' : 'No answer on this form.'}
+    </p>}
     {links && <div className="calendar">
       <a href={links.google} target="_blank" rel="noreferrer"><CalendarDays />Google Calendar</a>
       <a download="graduation.ics" href={'data:text/calendar;charset=utf-8,' + encodeURIComponent(links.ics)}>
@@ -80,17 +83,19 @@ function ErrorText({ id, message }: { id: string, message?: string }) {
   return message ? <span id={id} className="field-error">{message}</span> : null
 }
 
-function PersonField({ id, label, value, onChange, error, readOnly = false, autoComplete = 'off' }: {
+function PersonField({ id, label, value, onChange, error, hint, readOnly = false, autoComplete = 'off' }: {
   id: string, label: string, value: string, onChange: (value: string) => void,
-  error?: string, readOnly?: boolean, autoComplete?: string
+  error?: string, hint?: string, readOnly?: boolean, autoComplete?: string
 }) {
   const email = autoComplete === 'email'
   return <div className="person-field">
     <label htmlFor={id}>{label}</label>
-    <input type={email ? 'email' : 'text'} id={id} value={value} required readOnly={readOnly}
+    <input type={email ? 'email' : 'text'} id={id} value={value} required={!readOnly} readOnly={readOnly}
       autoComplete={autoComplete} autoCapitalize={email ? 'off' : 'words'} maxLength={email ? 254 : 120}
-      spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? id + '-error' : undefined}
-      onChange={e => onChange(e.target.value)} />
+      spellCheck={false} aria-invalid={Boolean(error)}
+      aria-describedby={error ? id + '-error' : hint ? id + '-hint' : undefined}
+      onChange={readOnly ? undefined : e => onChange(e.target.value)} />
+    {hint && <small id={id + '-hint'}>{hint}</small>}
     <ErrorText id={id + '-error'} message={error} />
   </div>
 }
@@ -103,6 +108,7 @@ function AnswerControls({ event, answer, attempted, update }: {
   const max = limitFor(event)
   const unavailable = max === 0 && status === 'Yes'
   const missing = attempted && !status
+  const descriptions = [missing && id + '-required', max === 0 && id + '-full'].filter(Boolean)
   const problem = countProblem(event, answer)
   const number = Number(count)
   const setNumber = (value: string) =>
@@ -117,7 +123,7 @@ function AnswerControls({ event, answer, attempted, update }: {
             <input type="radio" name={id} value={choice} required checked={status === choice && !unavailable}
               disabled={choice === 'Yes' && max === 0}
               aria-invalid={missing || unavailable}
-              aria-describedby={max === 0 ? id + '-full' : missing ? id + '-required' : undefined}
+              aria-describedby={descriptions.join(' ') || undefined}
               onChange={() => update({ status: choice, count: choice === 'Yes' ? '1' : '0', companion: '' })} />
             <span>{choice === 'Yes' ? <Check /> : <X />}{choice === 'Yes' ? 'Count me in' : 'Can’t make it'}</span>
           </label>)}
@@ -134,11 +140,11 @@ function AnswerControls({ event, answer, attempted, update }: {
           <input id={id + '-count'} type="number" inputMode="numeric" required min="1" step="1"
             max={Number.isFinite(max) ? max : undefined} value={count} autoComplete="off"
             onChange={e => setNumber(e.target.value)} aria-invalid={Boolean(problem)}
-            aria-describedby={problem ? id + '-count-error' : undefined} />
+            aria-describedby={problem ? id + '-count-error' : Number.isFinite(max) ? id + '-limit' : undefined} />
           <button type="button" aria-label="Add one guest" disabled={number >= max || number >= Number.MAX_SAFE_INTEGER}
             onClick={() => setNumber(String(Math.max(1, Math.floor(number) + 1)))}><Plus /></button>
         </div>
-        {Number.isFinite(max) && <small>{max === 1 ? 'Just you' : id === 'ceremony' ? 'Up to ' + max + ' people' : 'You and up to one companion'}</small>}
+        {Number.isFinite(max) && <small id={id + '-limit'}>{max === 1 ? 'Just you' : id === 'ceremony' ? 'Up to ' + max + ' people' : 'You and up to one companion'}</small>}
         <ErrorText id={id + '-count-error'} message={problem} />
       </div>
       {needsCompanion(event, answer) && !problem &&
@@ -209,7 +215,7 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
   return <section className="rsvp" id="rsvp" aria-labelledby="reply-title">
     <div className="reply-header">
       <h2 className="rsvp-heading" id="reply-title" ref={heading} tabIndex={-1}>
-        {receipt ? 'RSVP saved' : revision ? 'Edit my RSVP' : 'Your RSVP'}
+        {receipt ? 'RSVP saved' : revision && editing ? 'Edit my RSVP' : 'Your RSVP'}
       </h2>
       {mode === 'Test' && <span className="test-mode">Test mode · Use fictional details</span>}
     </div>
@@ -220,6 +226,7 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
         <PersonField id="guest-name" label="Full name" autoComplete="name" value={name} onChange={setName}
           error={attempted && !validName(name) ? 'Enter your full name.' : undefined} />
         <PersonField id="guest-email" label="Email address" autoComplete="email" value={email} readOnly={revision > 0}
+          hint={revision > 0 ? 'Contact Austin to change your email address.' : undefined}
           onChange={setEmail} error={attempted && !validEmail(email) ? 'Enter a valid email address.' : undefined} />
         <p className="count-children">Include yourself and any children in each count.</p>
       </fieldset>}
@@ -248,9 +255,11 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
       </span></p>}
       <div role="status">{busy && 'Saving your RSVP…'}</div>
       {attempted && !valid && editing && !notice && <p role="alert" className="error">Please check the highlighted fields.</p>}
-      {notice && <p role="alert" className="error">{notice}</p>}
+      {notice && <p id="save-error" role="alert" className="error">
+        {open.length ? notice : 'The RSVP window has closed. Contact Austin for changes.'}
+      </p>}
       <div className="reply-actions">
-        {editing && <button type="submit" className="primary" disabled={busy}>
+        {editing && <button type="submit" className="primary" disabled={busy} aria-describedby={notice ? 'save-error' : undefined}>
           {uncertain ? 'Retry same RSVP' : 'Save RSVP'} <ArrowRight />
         </button>}
         {receipt && open.length > 0 && <button type="button" className="primary" onClick={() => setReceipt(false)}>Edit my RSVP</button>}

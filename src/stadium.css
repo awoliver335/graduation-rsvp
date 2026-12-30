@@ -1,49 +1,47 @@
 .panorama {
+  --height: max(164px, 17.36vw);
+  height: calc(var(--height) + 3px);
   position: relative;
-  height: clamp(274px, 30vw, 500px);
-  min-height: 20vw;
-  background: #235878;
-  border-bottom: 4px solid #ffbd36;
+  container-type: inline-size;
+  border-bottom: 3px solid var(--gold);
+  background: #ec9675;
+  pointer-events: none;
 }
-.landscape { display: block; width: 100%; height: 100%; overflow: hidden }
-.pause {
+/* The bitmap alone is cropped. Both layers are centred and pinned at y=0. */
+.sunset-crop { position: absolute; inset: 0; overflow: hidden }
+.sunset-crop img, .landscape {
   position: absolute;
-  right: clamp(14px, 3.5vw, 64px);
-  top: 16px;
-  border-radius: 50%;
-  background: #13273cbf;
-  color: #fff8d4;
-  border: 1px solid #fff9deaa;
-  display: grid;
-  place-content: center;
-  width: 44px;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: var(--height);
 }
-.pause:hover { background: #13273c }
-.pause:focus-visible { outline-color: white }
-.pause svg { fill: currentColor; width: 16px; height: 16px }
-.sway { animation: breeze 4s ease-in-out infinite alternate; transform-origin: 0 360px }
-.wave { animation: wind 2s ease-in-out infinite alternate; transform-origin: 1px -66px }
-.drift { animation: drift 28s ease-in-out infinite alternate }
-.cape { animation: fabric 1.6s ease-in-out infinite alternate }
-.inner-flame, .outer-flame, .flame-tip { animation: flicker .66s ease-in-out infinite alternate }
-.outer-flame { animation-duration: .91s }
-.inner-flame { animation-delay: -.6s }
-.flame-tip { animation-duration: .46s }
-.slow { animation-delay: -5s }
-.panorama[data-checking=true] #torchbearer { animation: waiting 1.1s ease-in-out infinite alternate; transform-origin: -140px 218px }
-.bulb { opacity: 0 }
-.landscape[data-lit=true] .bulb { opacity: 1; animation: brighten .21s ease-out both }
-.landscape[data-phase=settled] .bulb { animation: none }
-.panorama[data-visible=false] * { animation-play-state: paused !important }
-.panorama[data-static=true] * { animation: none !important }
-@keyframes breeze { from { transform: rotate(-.7deg) } to { transform: rotate(1deg) } }
-@keyframes wind { from { transform: skewY(-3deg) } to { transform: skewY(5deg) scaleX(.92) } }
-@keyframes drift { from { transform: translateX(-20px) } to { transform: translateX(88px) } }
-@keyframes fabric { to { transform: rotate(5deg) scaleX(.96) } }
-@keyframes waiting { to { transform: rotate(1.3deg) } }
-@keyframes flicker { from { transform: skewX(-3deg) scaleY(.9) } to { transform: skewX(3deg) } }
-@keyframes brighten { from { opacity: 0 } to { opacity: 1 } }
-@media (max-width: 580px) {
-  .panorama { height: clamp(230px, 65vw, 274px) }
-  .pause { top: 10px; right: 10px }
+.sunset-crop img { width: max(100cqw, var(--height) * 1672 / 312) }
+.landscape { width: max(100cqw * 480 / 1672, var(--height) * 480 / 312); overflow: visible }
+.panorama:has([hidden]) .landscape { display: none }
+
+.keepsakes {
+  grid-area: art;
+  display: grid;
+  grid-template-columns: 43.2% 50.8%;
+  justify-content: space-between;
+  align-items: end;
+  align-self: start;
+  padding-top: 4%;
+}
+.rider { position: relative; aspect-ratio: 1; margin-bottom: 19%; pointer-events: none }
+.rider::before {
+  content: '';
+  position: absolute;
+  inset: 94% -2% -2%;
+  background: radial-gradient(ellipse closest-side, #7241213b, transparent);
+}
+.rider svg { position: relative; display: block; width: 100%; overflow: visible; filter: drop-shadow(0 2px 2px #4a201522) }
+@media (max-width: 740px) {
+  .panorama { --height: clamp(111px, 32.5vw, 164px) }
+  .keepsakes { width: min(97%, 422px); justify-self: center; grid-template-columns: 42% 52%; padding: 0; margin: 1.9rem 0 0 }
+  .rider { margin-bottom: 24% }
+}
+@media (max-height: 500px) {
+  .panorama { --height: max(105px, 17.36vw) }
 }

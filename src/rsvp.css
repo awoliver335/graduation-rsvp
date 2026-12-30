@@ -104,7 +104,9 @@
 .rsvp .event-info h3 { line-height: 1.15; font-size: 1.45rem; letter-spacing: -.03em }
 .rsvp .event-time { font-weight: 700 }
 .rsvp .event-info .venue { color: var(--red); font-size: 1.15rem; font-weight: 800; margin-top: 10px }
-.rsvp .ceremony-note { color: var(--soft); font-size: .9rem }
+.rsvp .ceremony-note { color: var(--soft); font-size: .9rem; text-wrap: pretty }
+.rsvp .closed { color: var(--soft); font-size: .94rem }
+.rsvp .closed strong { display: block; color: var(--ink); font-size: 1rem }
 .rsvp .deadline { color: var(--red); font-size: .91rem; font-weight: 650 }
 .rsvp .response {
   border-left: 2px dashed var(--line);
@@ -139,7 +141,7 @@
 .rsvp .choices input:disabled + span { opacity: .63 }
 .rsvp .choices input:focus-visible + span { outline: 3px solid #145e91; outline-offset: 3px }
 .rsvp .guests, .rsvp .response .person-field { margin-top: 16px; font-size: .94rem }
-.rsvp .guests small { display: block; color: var(--soft); font-size: .9rem; margin-top: 6px }
+.rsvp .guests small, .rsvp .person-field small { display: block; color: var(--soft); font-size: .9rem; margin-top: 6px }
 .rsvp .stepper { display: flex; gap: 8px; align-items: center; margin-top: 8px }
 .rsvp .stepper button {
   display: grid;

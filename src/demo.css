@@ -4,7 +4,8 @@
   margin-top: 22px;
   border-top: 1px dashed var(--line);
 }
-.demo-tools { padding-top: 16px }
+.demo-tools { width: min(590px, 92%); margin: 0 auto 22px; padding-top: 16px }
+#hint a { padding-block: 14px }
 .demo-tools strong { color: var(--red); margin-right: 6px }
 .demo-tools button, .demo-tools summary, .demo-switch button {
   color: var(--red);
