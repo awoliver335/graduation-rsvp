@@ -35,10 +35,18 @@ async function checkScene(page: Page) {
   const clock = (await timer.boundingBox())!
   const image = (await page.locator('.sunset-crop').boundingBox())!
   expect(Math.abs(clock.x + clock.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+  // Keep the ribbon over the arches, leaving the top of the tower exposed.
+  const level = (clock.y + clock.height / 2 - image.y) / image.height
+  expect(level).toBeGreaterThan(.59)
+  expect(level).toBeLessThan(.64)
   expect(clock.x).toBeGreaterThanOrEqual(image.x)
   expect(clock.x + clock.width).toBeLessThanOrEqual(image.x + image.width)
   expect(clock.y).toBeGreaterThanOrEqual(image.y)
-  expect(clock.y + clock.height).toBeLessThanOrEqual(Math.min(image.y + image.height, panel.y))
+  const overhang = await timer.evaluate(el => {
+    const inset = getComputedStyle(el, '::before').bottom
+    return -parseFloat(inset) * (inset.endsWith('%') ? el.getBoundingClientRect().height / 100 : 1)
+  })
+  expect(clock.y + clock.height + overhang).toBeLessThanOrEqual(Math.min(image.y + image.height, panel.y))
   // Ignore the clear upper-left corner of the print, above the mane and left of the blade.
   const covered = await timer.locator('b, span').evaluateAll((els, rider) =>
     els.filter(el => {
