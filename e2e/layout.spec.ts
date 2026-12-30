@@ -163,6 +163,9 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await code.press('Enter')
       await expect(page.getByRole('article')).toBeVisible()
       await expect(page.locator('.landscape')).toHaveAttribute('data-phase','settled')
+      await expect(page.locator('#guest-name')).toBeFocused()
+      await expect(page.locator('#guest-name')).toBeInViewport({ ratio: 1 })
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
       expect(await checkScene(page)).toEqual(locked)
       const fire = (await page.locator('[data-fx=fire]').boundingBox())!
       expect(fire.y).toBeGreaterThan(0)
@@ -175,7 +178,7 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       expect(overlap).toEqual([])
       expect(await page.evaluate(() => document.getAnimations().length)).toEqual(0)
       const view = page.getByRole('button', { name: 'View RSVP' })
-      await expect(view).toBeFocused()
+      await view.focus()
       await expect(view).toBeInViewport({ratio: 1})
       await page.keyboard.press('Enter')
       await expect(page.locator('#guest-name')).toBeFocused()

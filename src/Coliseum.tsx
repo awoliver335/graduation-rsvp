@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { App, type AppProps } from './App'
 import { Rider } from './Rider'
 import { Card } from './Card'
@@ -9,11 +9,61 @@ import './card.css'
 
 const base = import.meta.env.BASE_URL
 
+// Let the flame settle before moving to the form. Guest input at any point
+// hands control back, including a manual jump using the View RSVP ticket.
+function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean) {
+  const controller = new AbortController()
+  let pending: number | undefined
+  let frame = 0
+  function cancel() {
+    controller.abort()
+    clearTimeout(pending)
+    cancelAnimationFrame(frame)
+  }
+  if (unlocked) {
+    for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'visibilitychange']) {
+      document.addEventListener(event, cancel, { passive: true, signal: controller.signal })
+    }
+  }
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  function scrollToForm() {
+    const title = document.getElementById('reply-title')
+    if (!title) return cancel()
+    const target = document.querySelector<HTMLElement>('#rsvp input:enabled, #rsvp textarea:enabled') ?? title
+    const start = window.scrollY
+    const margin = parseFloat(getComputedStyle(title).scrollMarginTop) || 0
+    const distance = Math.min(title.getBoundingClientRect().top - margin,
+      document.documentElement.scrollHeight - innerHeight - start)
+    const began = performance.now()
+    function move(now: number) {
+      if (!document.activeElement?.matches('.entry .unlocked button')) return cancel()
+      const t = reduced.matches || distance <= 0 ? 1 : Math.min(1, Math.max(0, now - began) / 600)
+      window.scrollTo({ top: start + distance * t * t * (3 - 2 * t), behavior: 'instant' })
+      if (t < 1) {
+        frame = requestAnimationFrame(move)
+      } else {
+        cancel()
+        target.focus({ preventScroll: true })
+      }
+    }
+    move(began)
+  }
+  const stop = presentTorch(banner, unlocked, checking, () => {
+    if (!controller.signal.aborted) pending = window.setTimeout(scrollToForm, reduced.matches ? 0 : 300)
+  })
+  return () => {
+    cancel()
+    stop?.()
+  }
+}
+
 // This central slice of the panorama uses the same scale as the 1672 × 312
 // bitmap. Its local x=0 is the centre of the rim (836,8) at every breakpoint.
 const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: boolean, checking: boolean }) {
   const effects = useRef<SVGSVGElement>(null)
-  useLayoutEffect(() => presentTorch(effects.current!, unlocked, checking), [unlocked, checking])
+  // Start alongside App's ticket focus effect, including when there is no motion.
+  useEffect(() => playUnlock(effects.current!, unlocked, checking), [unlocked, checking])
   return <div className="panorama" aria-hidden="true">
     <div className="sunset-crop">
       <img alt="" src={base + 'coliseum-paper-sunset.png'} width="1672" height="312" fetchPriority="high"

@@ -44,7 +44,7 @@ function throwPath(overlay: SVGSVGElement, tip: SVGGraphicsElement, burner: SVGG
   }
 }
 
-export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking: boolean) {
+export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking: boolean, onLit: () => void) {
   const scene = banner.parentElement!
   const overlay = scene.querySelector<SVGSVGElement>('.flight')!
   const part = (name: string) => scene.querySelector<SVGGraphicsElement>('[data-fx="' + name + '"]')!
@@ -131,6 +131,7 @@ export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking:
   const preference = matchMedia('(prefers-reduced-motion: reduce)')
   if (!unlocked || document.hidden || preference.matches || scene.querySelector('[hidden]')) {
     draw(unlocked ? end : 0)
+    if (unlocked && !document.hidden) onLit()
     return
   }
 
@@ -138,20 +139,25 @@ export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking:
   let stopped = false
   const start = performance.now()
   const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) settle()
+    if (!entry.isIntersecting) stopOffscreen()
   })
   function cleanup() {
     stopped = true
     cancelAnimationFrame(frame)
     observer.disconnect()
-    document.removeEventListener('visibilitychange', settle)
+    document.removeEventListener('visibilitychange', stopOffscreen)
     preference.removeEventListener('change', settle)
     window.removeEventListener('resize', resize)
   }
-  function settle() {
+  function stopOffscreen() {
     if (stopped) return
     cleanup()
     draw(end)
+  }
+  function settle() {
+    if (stopped) return
+    stopOffscreen()
+    onLit()
   }
   function resize() {
     if (path) settle()
@@ -170,7 +176,7 @@ export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking:
   }
   draw(0)
   observer.observe(scene)
-  document.addEventListener('visibilitychange', settle)
+  document.addEventListener('visibilitychange', stopOffscreen)
   preference.addEventListener('change', settle)
   window.addEventListener('resize', resize)
   frame = requestAnimationFrame(tick)

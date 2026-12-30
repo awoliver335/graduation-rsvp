@@ -29,7 +29,7 @@ try {
   }
   async function unlock(page) {
     // Use the dev module's local fixture and the actual input. Never put a code in a URL.
-    const sample = await page.evaluate(async () => (await import('./src/preview.ts')).DEMO_CODES.Friday)
+    const sample = await page.evaluate(async () => (await import('./src/preview.ts')).DEMO_CODES.Family)
     await page.getByLabel('Enter invitation code').fill(sample)
     await page.keyboard.press('Enter')
   }
@@ -38,7 +38,6 @@ try {
   const phone = [390,844]
   const shots = [...[desktop, phone].entries()]
   const button = (page, name) => page.getByRole('button',{name,exact:true})
-  const linkToForm = page => button(page,'View RSVP').evaluate(b => b.click())
   const goTop = page => page.evaluate(() => {
     document.activeElement?.blur()
     window.scrollTo({top:0,behavior:'instant'})
@@ -74,14 +73,13 @@ try {
     const step = slow ? 16 : 40
     const start = slow ? 8 : 14
     try {
-      for (let frame=0; frame<(slow ? 136 : 108); frame++) {
+      for (let frame=0; frame<(slow ? 130 : 108); frame++) {
         if (frame === start) await unlock(page)
-        if (!slow && frame === 80) await linkToForm(page)
         await page.clock.runFor(step)
         if (frame === start + Math.ceil(280 / step) - 1) await page.locator('#rsvp').waitFor({state:'attached'})
         const phase = await page.locator('.landscape').getAttribute('data-phase')
         if (phase !== phases.at(-1)) phases.push(phase)
-        if (!slow && frame === 80 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
+        if (!slow && frame === 90 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
           throw new Error('The first field should be focused')
         const png = await page.screenshot({clip})
         if (!encoder.stdin.write(png)) await once(encoder.stdin,'drain')
@@ -132,10 +130,14 @@ try {
       elapsed = at
       if (await page.locator('.landscape').getAttribute('data-phase') !== phase)
         throw new Error('Unexpected animation phase at ' + name)
-      if (name === 'lit') await goTop(page)
+      if (name === 'lit') {
+        await page.clock.runFor(1000)
+        if (!await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
+          throw new Error('The lit torch should advance to the RSVP form')
+        await goTop(page)
+      }
       await shot(name)
     }
-    await linkToForm(page)
     await page.locator('#guest-name').fill('Alex Example')
     await page.locator('#guest-email').fill('alex@example.org')
     await page.getByRole('radio',{name:'Count me in'}).evaluateAll(radios => radios.forEach(r => r.click()))

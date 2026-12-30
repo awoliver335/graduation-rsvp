@@ -13,11 +13,18 @@ Counts include the respondent and children. Dinner and party require a companion
 
 Compare the [desktop](docs/screenshots/desktop.png), [laptop](docs/screenshots/laptop.png), [tablet](docs/screenshots/tablet.png), [phone](docs/screenshots/mobile.png) and [small phone](docs/screenshots/compact.png) layouts. Check the [card reverse](docs/screenshots/reverse.png), [invalid code](docs/screenshots/invalid.png), [form](docs/screenshots/rsvp.png) and [saved reply](docs/screenshots/receipt.png).
 
-Watch the sword throw and torch lighting on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). The slow-motion [desktop](docs/previews/torch-slow.mp4) and [phone](docs/previews/torch-mobile-slow.mp4) clips show the ember leaving the moving sword tip and reaching the burner. Only a successful invitation lookup starts the animation. Guests who prefer reduced motion see the lit torch immediately.
+Watch the sword throw and torch lighting on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). The slow-motion [desktop](docs/previews/torch-slow.mp4) and [phone](docs/previews/torch-mobile-slow.mp4) clips show the ember leaving the moving sword tip and reaching the burner. Only a successful invitation lookup starts the animation. Once the flame settles, the page scrolls to **Your RSVP** and focuses **Full name**. Guests can choose **View RSVP** to skip ahead. Reduced motion opens the form immediately.
 
 ## Run locally
 
-Use Node.js 24. Run `npm ci` for first setup or a changed lockfile. Start the local server with `npm run demo` or `npm run dev`. Open the printed address under `/graduation-rsvp/`. Select **Try a sample invitation**. Choose **Friday sample** or **Saturday sample**, save a fictional reply, and use **Reset demo** to start over.
+Use Node.js 24. Run `npm ci` for first setup or a changed lockfile. Start the local server with `npm run demo` or `npm run dev`. Open the printed address under `/graduation-rsvp/`. Select **Try a sample invitation** and choose a local sample.
+
+| Sample | Demo code | Events |
+| --- | --- | --- |
+| Family sample | `SAMPLE-A` | Graduation Ceremony, Graduation Dinner, Graduation Party |
+| Friend sample | `SAMPLE-B` | Graduation Party only |
+
+Use fictional details. **Switch invitation** opens a blank invitation and **Reset demo** clears the local replies. The sample event lists are local to the demo. Google Sheet mode uses the owner's configured groups.
 
 On Windows, stop the project’s demo, dev and preview servers with **Ctrl+C** before `npm ci`. Vite can lock Rolldown files and interrupt an install with `EPERM`. If Vite or `jsqr` is missing afterward, stop those servers and repeat `npm ci`.
 
