@@ -1,0 +1,52 @@
+.demo-tools, .demo-switch {
+  font-size: .91rem;
+  line-height: 1.45;
+  margin-top: 22px;
+  border-top: 1px dashed var(--line);
+}
+.demo-tools { width: min(590px, 92%); margin: 0 auto 22px; padding-top: 16px }
+#hint a { padding-block: 14px }
+.demo-tools strong { color: var(--red); margin-right: 6px }
+.demo-tools button, .demo-tools summary, .demo-switch button {
+  color: var(--red);
+  font-weight: 750;
+  text-underline-offset: 4px;
+  text-decoration: underline;
+}
+.demo-tools summary { cursor: pointer; padding-block: 12px }
+.demo-tools .samples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px }
+.demo-tools .samples button {
+  border: 1px solid #bd9579;
+  background: #fffdf6;
+  color: var(--ink);
+  border-radius: 5px;
+  text-decoration: none;
+  padding: 5px 10px;
+  font-size: .86rem;
+  flex: 1 0 auto;
+}
+.demo-tools .samples button:hover { color: var(--paper); background: var(--red); border-color: var(--red) }
+.demo-tools details label { margin: 12px 0 5px; font-size: .94rem }
+.demo-tools details input {
+  width: 100%;
+  border-radius: 5px;
+  border: 1px solid var(--soft);
+  padding: 12px;
+  font-size: 1rem;
+}
+.demo-switch {
+  width: min(944px, 92%);
+  margin-inline: auto;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  border-bottom: 1px dashed var(--line);
+}
+.demo-switch span { font-weight: 700; margin-right: auto }
+.demo-switch + .rsvp { padding-top: 32px }
+@media(max-width: 600px) {
+  .demo-switch span { width: 100% }
+  .demo-tools .samples button { padding-inline: 8px }
+}

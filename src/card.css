@@ -1,0 +1,89 @@
+.collectible { width: 100%; justify-self: center; container-type: inline-size; animation: deal .66s .08s ease-out both }
+.tilt { position: relative; transform: rotate(5.5deg); perspective: 1500px; transition: transform .3s ease }
+.tilt:hover { transform: rotate(4.5deg) translateY(-3px) }
+.card {
+  width: 100%;
+  aspect-ratio: 500 / 658;
+  position: relative;
+}
+/* Turn each face and switch visibility edge-on. WebKit can paint a mirrored
+   reverse through a composited parent when relying on backface culling alone. */
+.face {
+  position: absolute; inset: 0;
+  background: #fff6db;
+  backface-visibility: hidden;
+  transition: transform .56s ease-in-out, visibility 0s .28s;
+  border-radius: 3.2cqw;
+  box-shadow: inset 0 0 0 1px #6344254d, 0 1px #b49664, 0 2px #e4cca3, 0 3px #ba9966,
+    0 3px 7px #3e1c002b, 3px 17px 18px -8px #451e0036, 6px 34px 44px -22px #521b003d;
+  padding: 3.5cqw;
+}
+.face[aria-hidden="true"] { visibility: hidden }
+.front[aria-hidden="true"] { transform: rotateY(180deg) }
+.reverse[aria-hidden="true"] { transform: rotateY(-180deg) }
+.face::after { opacity: .42; border-radius: inherit }
+.field, .report {
+  height: 100%;
+  position: relative;
+  border: .55cqw solid var(--red);
+  box-shadow: inset 0 0 0 .48cqw #fff5d4;
+  border-radius: 1.45cqw;
+  overflow: hidden;
+  background: var(--red);
+}
+.field::after { content: ''; position: absolute; inset: 0; border: .5cqw solid #ffdf8d; border-radius: .7cqw }
+.scene { width: 100%; display: block; height: 86%; object-fit: cover }
+.serial {
+  position: absolute; top: 3.1cqw; right: 3.1cqw;
+  color: #452812; font-size: 3.45cqw; font-weight: 850; font-style: italic; line-height: 1;
+  background: linear-gradient(118deg, #edab29 6%, #fff0a3 26%, #eca52b 60%, #ffd567);
+  border: 1px solid #ffe8a7; padding: 1.1cqw 2.25cqw; border-radius: .8cqw;
+}
+.banner {
+  position: absolute; left: -2%; right: -2%; bottom: -4%;
+  background: #990000; color: #fff5d4;
+  border-top: 1.25cqw solid var(--gold);
+  box-shadow: 0 -.55cqw 0 #95070a, inset 0 .5cqw 0 #ac1710;
+  transform: skewY(-6deg);
+  padding: 3cqw 2cqw 10.3cqw 25cqw;
+}
+.player { text-transform: uppercase; font: 400 11.5cqw/1.15 var(--display); letter-spacing: .005em; transform: skewX(-9deg) }
+.card-year { font-size: 3.4cqw; letter-spacing: .23em; font-weight: 850; text-transform: uppercase; margin: 1cqw 0 0; color: var(--gold) }
+.crest {
+  position: absolute; bottom: 5.5cqw; left: 4cqw;
+  width: 17cqw; height: 17cqw;
+  display: grid; place-items: center;
+  background: var(--paper);
+  border: 1cqw double var(--red); border-radius: 50%; box-shadow: 0 0 0 .8cqw var(--gold);
+  transform: rotate(-5deg);
+}
+.crest img { width: 83% }
+.flip { display: flex; align-items: center; gap: 9px; margin: 6.2cqw auto 0; padding: 0 12px; font-size: .97rem }
+.flip svg { color: var(--red); transition: transform .3s ease }
+.flip:hover svg { transform: rotate(90deg) }
+.collectible [role=status].sr-only { margin: 0 }
+.report { padding: 7cqw; color: var(--paper); display: flex; flex-direction: column; justify-content: space-between }
+.report > span { text-transform: uppercase; font-weight: 750; font-size: 4cqw; letter-spacing: .14em; color: var(--gold) }
+.report h2 { font: 400 10cqw/1.12 var(--display); text-transform: uppercase }
+.report dl > div { border-top: 1px dashed #ffdf94; padding: 3.5cqw 0 }
+.report dt { font-size: 3.7cqw; font-weight: 700; color: var(--gold) }
+.report dd { font-size: 5.2cqw; line-height: 1.25; margin-top: .7cqw; font-weight: 600 }
+.route { display: flex; align-items: center; color: var(--gold); justify-content: space-between }
+.route svg { width: 10cqw; height: auto }
+.route svg:nth-child(2) { width: 50cqw }
+@keyframes deal { from { transform: rotate(-3deg) translateY(12px); opacity: 0 } }
+
+@container (max-width: 216px) {
+  .flip { margin-top: 8px; padding: 0 4px; gap: 6px; font-size: .89rem }
+  .report { padding: 5cqw }
+  .report > span { font-size: max(4cqw, .5rem); letter-spacing: .055em }
+  .report h2 { font-size: 9cqw }
+  .report dl > div { padding: 2.3cqw 0 }
+  .report dt { font-size: max(4.8cqw, .56rem) }
+  .report dd { font-size: max(6.65cqw, .67rem); line-height: 1.12 }
+  .serial { font-size: max(3.45cqw, .54rem) }
+  .card-year { font-size: 4cqw; letter-spacing: .09em }
+}
+@container (max-width: 174px) {
+  .route { display: none }
+}

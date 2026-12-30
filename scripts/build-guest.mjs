@@ -5,7 +5,7 @@ const settings = { bundle: true, minify: true, write: false, target: 'es2020', l
 const jsBuild = await build({
   ...settings, entryPoints: ['src/guest.tsx'], define: { 'process.env.NODE_ENV': '"production"' },
 })
-const cssBuild = await build({ ...settings, entryPoints: ['src/shared.css'], loader: { '.woff2': 'dataurl' } })
+const cssBuild = await build({ ...settings, entryPoints: ['src/shared.css'], loader: { '.woff2': 'dataurl', '.svg': 'dataurl' } })
 const js = jsBuild.outputFiles[0].text
 const css = cssBuild.outputFiles[0].text
 if ([js, css].some(content => content.includes('<?') || /<\/(?:script|style)/i.test(content))) {
@@ -14,7 +14,7 @@ if ([js, css].some(content => content.includes('<?') || /<\/(?:script|style)/i.t
 
 const licenses = await Promise.all(['react', 'react-dom', 'scheduler', 'lucide-react'].map(async name =>
   name + '\n' + await readFile('node_modules/' + name + '/LICENSE', 'utf8')))
-const fonts = await Promise.all(['anton', 'dm-sans'].map(name =>
+const fonts = await Promise.all(['anton', 'dm-sans', 'caveat'].map(name =>
   readFile('public/fonts/' + name + '-LICENSE.txt', 'utf8')))
 
 const guest = `<!doctype html>
@@ -27,11 +27,7 @@ const guest = `<!doctype html>
   <style>${css}</style>
 </head>
 <body class="backup-page">
-  <header>
-    <h1>Austin’s Graduation Weekend</h1>
-    <p>USC Viterbi School of Engineering · Class of 2027</p>
-  </header>
-  <main id="guest" data-key="<?= credential ?>"></main>
+  <div id="guest"></div>
   <a class="back" href="<?= baseUrl ?>" target="_blank" rel="noopener noreferrer">Back to Austin’s site</a>
   <script>${js}</script>
   <template id="licenses">${[...licenses, ...fonts].join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</template>

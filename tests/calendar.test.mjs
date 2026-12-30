@@ -3,13 +3,13 @@ import test from 'node:test'
 import { calendar, formatDate, formatTime } from '../src/calendar.ts'
 
 const accepted = {
-  id: 'sample', title: 'Test gathering', status: 'Yes', count: 1, seats: 2,
+  id: 'ceremony', title: 'Test gathering', status: 'Yes', count: 1,
   date: '2030-06-02', start: '18:30', end: '20:00', closed: false,
 }
 
 test('only accepted events with a confirmed date and positive time range can be added', () => {
   for (const patch of [
-    { status: 'No', count: 0 }, { status: 'Pending', count: 0 },
+    { status: 'No', count: 0 }, { status: undefined }, { id: 'dinner', end: undefined },
     { date: undefined }, { start: '' }, { end: undefined },
     { end: accepted.start }, { end: '18:00' },
     { date: '2030-02-30' }, { start: 'invalid' }, { end: '24:00' },
@@ -41,7 +41,8 @@ test('Google and iCalendar use the same UTC instants for LA winter, summer and D
 test('calendar exports exclude guest data and preserve Google Calendar URL parameters', () => {
   const event = {
     ...accepted, title: 'Café + Tea & Games? #1', venue: 'Hall A', address: 'A & B, Test City',
-    credential: 'private-token', household: 'private-household', note: 'private-note',
+    credential: 'private-code', editKey: 'private-key', email: 'private-email', note: 'private-note',
+    name: 'private-name', companion: 'private-companion',
     parking: 'private-parking', directions: 'private-directions', access: 'private-access',
   }
   const { google, ics } = calendar(event)
@@ -52,7 +53,7 @@ test('calendar exports exclude guest data and preserve Google Calendar URL param
     action: 'TEMPLATE', text: event.title, dates: '20300603T013000Z/20300603T030000Z',
     ctz: 'America/Los_Angeles', location: event.venue + ', ' + event.address,
   })
-  assert.doesNotMatch(google + ics, /private-|#invite=|ATTENDEE:|ORGANIZER:/i)
+  assert.doesNotMatch(google + ics, /private-|ATTENDEE:|ORGANIZER:/i)
   assert.match(ics, /^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/)
   assert.match(ics, /\r\nDTSTAMP:\d{8}T\d{6}Z\r\n/)
   assert.match(ics, /\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n$/)

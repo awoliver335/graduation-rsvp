@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 660 112" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="cardinal" x2="0" y2="1">
+      <stop stop-color="#c33227"/>
+      <stop offset=".4" stop-color="#b01c1a"/>
+      <stop offset="1" stop-color="#8d1119"/>
+    </linearGradient>
+    <linearGradient id="crease">
+      <stop stop-color="#ff9973" stop-opacity=".43"/>
+      <stop offset=".025" stop-color="#ff9476" stop-opacity=".12"/>
+      <stop offset=".095" stop-color="#ff9476" stop-opacity="0"/>
+      <stop offset=".91" stop-color="#540318" stop-opacity="0"/>
+      <stop offset=".996" stop-color="#540318" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ff8f62" stop-opacity=".48"/>
+    </linearGradient>
+    <linearGradient id="tail" x2="1" y2=".3">
+      <stop stop-color="#ec5036"/>
+      <stop offset=".35" stop-color="#b51b1c"/>
+      <stop offset=".62" stop-color="#74101c"/>
+      <stop offset="1" stop-color="#490a19"/>
+    </linearGradient>
+    <filter id="pulp" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".38 .55" numOctaves="3" seed="12"/>
+      <feColorMatrix values=".33 .33 .33 0 0  .33 .33 .33 0 0  .33 .33 .33 0 0  0 0 0 0 .35"/>
+      <feComposite in2="SourceGraphic" operator="atop"/>
+      <feBlend in2="SourceGraphic" mode="overlay"/>
+    </filter>
+    <!-- Each notched end turns back underneath the bowed front strip. -->
+    <g id="end">
+      <path fill="#690c1a" d="M2 3Q46 12 88 3L93 91Q52 97 2 84L28 48Z"/>
+      <path fill="url(#tail)" d="M2 1Q46 10 88 1L92 89Q48 94 2 81L27 47Z"/>
+      <path fill="#ffad76" d="M2 1Q46 10 88 1Q48 13 4 4L27 47Z"/>
+      <path fill="#efaa43" d="M6 8Q41 15 82 9V12Q37 17 8 11ZM7 74Q40 84 84 82V85Q41 87 5 77Z"/>
+      <path fill="#57091a" d="M55 16L88 1L92 89L58 106Z"/>
+      <path fill="#921624" d="M55 16L88 1L83 14Z"/>
+    </g>
+    <path id="face" d="M55 15Q330 -7 605 15L602 106Q330 85 58 106Z"/>
+  </defs>
+  <g filter="url(#pulp)">
+    <use xlink:href="#end"/>
+    <use xlink:href="#end" transform="translate(660) scale(-1 1)"/>
+    <use xlink:href="#face" fill="#650d18" transform="translate(0 3)"/>
+    <use xlink:href="#face" fill="url(#cardinal)"/>
+    <use xlink:href="#face" fill="url(#crease)"/>
+    <path fill="#ffb77b" d="M55 15Q330 -7 605 15L605 17Q330 -4 57 17L58 106Z"/>
+    <path fill="#ffc659" d="M55 21Q330 0 605 21V23.5Q330 2.5 55 23.5ZM58 97Q330 76 602 97V99.5Q330 78.5 58 99.5Z"/>
+  </g>
+</svg>

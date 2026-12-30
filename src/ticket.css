@@ -1,0 +1,160 @@
+/* Keep the fold in the same place through lookup and unlock. Errors and
+   the Google fallback span both columns, below the paper ticket. */
+.panorama + .entry {
+  --punch: clamp(7px, 1vw, 10px);
+  --gutter: clamp(15px, 2.8vw, 24px);
+  --stock: url('../public/paper.svg');
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30%;
+  grid-template-rows: auto auto;
+  width: var(--gate);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  isolation: isolate;
+}
+.panorama + .entry > form:not(.backup) {
+  grid-area: 1 / 1;
+  padding: 18px var(--gutter) 0;
+}
+.panorama + .entry #hint {
+  grid-area: 2 / 1;
+  color: #65442c;
+  margin: 9px var(--gutter) 16px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.panorama + .entry .unlocked {
+  grid-area: 1 / 1 / 3 / 2;
+  min-height: 115px;
+  padding: 16px var(--gutter);
+  justify-content: center;
+  text-align: center;
+}
+.panorama + .entry :is(.error, .backup) {
+  grid-column: 1 / -1;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Place the shadow under just the ticket, even when an error appears below. */
+.panorama + .entry .entry-row::before {
+  content: '';
+  position: absolute;
+  grid-area: 1 / 1 / 3 / 3;
+  inset: 2px 1px;
+  z-index: -2;
+  pointer-events: none;
+  border-radius: 6px;
+  box-shadow: 0 4px 4px #63220635, 0 10px 17px -4px #541e0c38;
+}
+/* Punch the paper only so the controls and their focus rings stay intact. */
+.panorama + .entry::before, .panorama + .entry .entry-row .primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  mask:
+    radial-gradient(circle at var(--fold) 0, transparent var(--punch), black calc(var(--punch) + .8px)) top / 100% 51% no-repeat,
+    radial-gradient(circle at var(--fold) 100%, transparent var(--punch), black calc(var(--punch) + .8px)) bottom / 100% 51% no-repeat;
+  background-blend-mode: soft-light, normal;
+}
+.panorama + .entry::before {
+  --fold: 100%;
+  grid-area: 1 / 1 / 3 / 2;
+  border-radius: 6px 0 0 6px;
+  background-image: var(--stock), linear-gradient(169deg, #ffefc7, #fff5d9 52%, #f6d69e);
+  box-shadow: inset 0 0 0 1px #bb844a, inset 0 2px 0 1px #fffbe0, inset 0 -3px 0 #dca467;
+}
+.panorama + .entry::after {
+  content: '';
+  position: absolute;
+  grid-area: 1 / 1 / 3 / 2;
+  inset: 6px 0 7px 6px;
+  border: 1px solid #c88742;
+  border-right: none;
+  pointer-events: none;
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%);
+}
+.panorama + .entry .code-field input {
+  background: #fffaf0;
+  border: 1px solid #a66e3c;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 4px #7b3a121f, 0 1px #fffce4;
+}
+.panorama + .entry .code-field input[aria-invalid=true] { border-color: var(--red) }
+.panorama + .entry .code-field input:focus-visible { outline: 3px solid #951a1b; outline-offset: 2px }
+.panorama + .entry .unlocked strong { color: #90131a; text-wrap: balance }
+.panorama + .entry .unlocked svg { flex: none }
+
+/* The tear-off stub is the actual button, including the area around its type. */
+.panorama + .entry .entry-row .primary {
+  --fold: 0%;
+  position: absolute;
+  grid-area: 1 / 2 / 3 / 3;
+  inset: 0;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  gap: .45em;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0 6px 6px 0;
+  background: none;
+  box-shadow: none;
+  color: #fff1ca;
+  font: 400 clamp(1.3rem, 2.1vw, 2rem)/1.12 var(--display);
+  text-transform: uppercase;
+  letter-spacing: .035em;
+  text-shadow: 0 1px #dfa662, 1px 2px 2px #58091b;
+}
+.panorama + .entry .entry-row .primary::before {
+  border-radius: inherit;
+  background-image: var(--stock), linear-gradient(155deg, #c23222, #ac1919 54%, #8d1019);
+  box-shadow: inset 0 1px #ff996b, inset 0 -3px #72101b;
+  transition: filter .15s ease;
+}
+.panorama + .entry .entry-row .primary::after {
+  content: '';
+  position: absolute;
+  inset: 6px 6px 7px 0;
+  pointer-events: none;
+  border: 1px solid #ffc660;
+  border-left: 0;
+  background: repeating-linear-gradient(#ffdc91 0 4px, transparent 4px 8px) left center / 2px calc(100% - 22px) no-repeat;
+  clip-path: polygon(13px 0, 100% 0, 100% 100%, 13px 100%, 0 calc(100% - 13px), 0 13px);
+}
+.panorama + .entry .entry-row .primary:enabled:hover::before { filter: brightness(1.12) }
+.panorama + .entry .entry-row .primary:enabled:active::before { filter: brightness(.89) }
+.panorama + .entry .entry-row .primary:focus-visible {
+  outline: 3px solid #fff2bb;
+  outline-offset: -7px;
+}
+.panorama + .entry .entry-row .primary svg { display: block; width: .95em; height: .95em; color: #ffd477 }
+.panorama + .entry .unlocked .primary { font-size: clamp(1.15rem, 1.7vw, 1.65rem) }
+
+@media (max-width: 940px) {
+  .panorama + .entry #hint { font-size: .82rem; margin-inline: 13px; margin-bottom: 18px }
+  .panorama + .entry .unlocked strong { font-size: 1rem }
+}
+@media (max-width: 565px) {
+  .panorama + .entry > form:not(.backup) { padding-top: 14px }
+  .panorama + .entry #hint { min-height: 2lh; align-content: center; margin-block: 6px 13px }
+  .panorama + .entry .unlocked { min-height: 118px }
+  .panorama + .entry .unlocked .primary { flex-direction: column; gap: 5px }
+}
+@media (max-width: 385px) {
+  .panorama + .entry .unlocked strong svg { display: none }
+}
+@media (max-width: 345px) {
+  .panorama + .entry .unlocked .primary { font-size: 1rem }
+  .panorama + .entry .entry-row .primary { gap: 5px }
+}
+@media (max-height: 500px) and (min-width: 566px) and (max-width: 740px) {
+  .panorama + .entry > form:not(.backup) { padding-top: 12px }
+  .panorama + .entry #hint { margin-block: 5px 12px }
+  .panorama + .entry .unlocked { min-height: 99px }
+}

@@ -1,204 +1,271 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, CalendarDays, Check, Download, MapPin, Minus, Plus, LockKeyhole, X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowRight, CalendarDays, Check, Download, ExternalLink, LockKeyhole, MapPin, Minus, Plus, X } from 'lucide-react'
 import { calendar, formatDate, formatTime } from './calendar'
-import type { Choice, Invitation, Occasion, Submission } from './protocol'
+import { limitFor, validEmail, validName, type Answer, type Choice, type EventId, type Invitation, type Occasion } from './protocol'
 import type { Session } from './useInvitation'
 
-type Answer = { status: Choice | 'Pending', count: number }
-type Answers = Record<string, Answer>
+interface Draft {
+  status?: Choice
+  count: string
+  companion: string
+}
+type Drafts = Partial<Record<EventId, Draft>>
+const empty: Draft = { count: '', companion: '' }
 
-export function focusQuestion() {
-  const field = document.querySelector<HTMLElement>('.unanswered input:enabled')
-    ?? document.querySelector<HTMLElement>('.rsvp:has(.choices) .reply-actions button:enabled')
-    ?? document.querySelector<HTMLElement>('.rsvp-heading')
-  if (!field) return
-  field.focus({ preventScroll: true })
-  const target = field.closest('.stub') || field
-  target.scrollIntoView({ block: 'center' })
+function needsCompanion(event: Occasion, answer: Draft) {
+  return event.id !== 'ceremony' && answer.status === 'Yes' && Number(answer.count) === 2
 }
 
-export function Backup({ endpoint, credential }: { endpoint: string, credential: string }) {
-  return <form method="post" action={endpoint} target="_self" className="backup">
-    <p>The backup form opens on Google’s script domain. It checks your latest RSVP first. Unsaved changes won’t carry over.</p>
-    <input type="hidden" name="action" value="open" />
-    <input type="hidden" name="credential" value={credential} />
-    <button className="primary">Continue to RSVP <ArrowRight /></button>
-  </form>
+function countProblem(event: Occasion, answer: Draft) {
+  if (answer.status !== 'Yes') return ''
+  const count = Number(answer.count)
+  const max = limitFor(event)
+  if (max === 0) return 'This event is full. Please contact Austin.'
+  if (!/^\d+$/.test(answer.count) || !Number.isSafeInteger(count) || count < 1) return 'Enter a whole number of at least 1.'
+  if (count > max) return max === 1 ? 'Only 1 person can attend on this reply.' : 'Choose a count of ' + max + ' or fewer.'
+  return ''
 }
 
-function CalendarLinks({ event }: { event: Occasion }) {
-  const links = calendar(event)
-  if (!links) return null
-  return <div className="calendar">
-    <a href={links.google} target="_blank" rel="noreferrer"><CalendarDays /> Google Calendar</a>
-    <a download="graduation.ics" href={'data:text/calendar;charset=utf-8,' + encodeURIComponent(links.ics)}><Download /> Download .ics</a>
-  </div>
-}
-
-function Details({ event }: { event: Occasion }) {
+function Details({ event, receipt }: { event: Occasion, receipt: boolean }) {
+  const { date, start, end } = event
   return <>
     <div className="date-block">
-      {event.date ? <time dateTime={event.date}>
-        <span>{formatDate(event.date, { weekday: 'long' })}</span>
-        <b>{formatDate(event.date, { month: 'short', day: 'numeric' })}</b>
-        <span>{event.date.slice(0, 4)}</span>
+      {date ? <time dateTime={date}>
+        <span>{formatDate(date, { weekday: 'long' })}</span>
+        <b>{formatDate(date, { month: 'short', day: 'numeric' })}</b>
+        <span>{date.slice(0, 4)}</span>
       </time> : <span>Date to come</span>}
     </div>
     <div className="event-info">
       <h3>{event.title}</h3>
-      <p>{event.start ? formatTime(event.start) + (event.end ? ' – ' + formatTime(event.end) : '') + ' PT' : 'Time to come'}</p>
-      {event.venue && <p>{event.venue}</p>}
-      {event.address && <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(event.address)} target="_blank" rel="noreferrer"><MapPin />{event.address}</a>}
+      <p className="event-time">{start ? formatTime(start) + (end ? ' – ' + formatTime(end) : '') + ' PT' : 'Time to come'}</p>
+      {event.venue && <p className="venue">{event.venue}</p>}
+      {event.address && <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(event.address)}
+        target="_blank" rel="noreferrer"><MapPin />{event.address}</a>}
       {!event.venue && !event.address && <p>Location to come</p>}
-      {event.directions && <p><strong>Directions</strong> {event.directions}</p>}
-      {event.parking && <p><strong>Parking</strong> {event.parking}</p>}
-      {event.access && <p><strong>Accessibility</strong> {event.access}</p>}
-      {event.cutoff && <p className="deadline">RSVP by {event.cutoff}</p>}
+      {!receipt && <>
+        {event.arrival && <p>{event.arrival}</p>}
+        {event.directions && <p><strong>Directions</strong> {event.directions}</p>}
+        {event.parking && <p><strong>Parking</strong> {event.parking}</p>}
+        {event.access && <p><strong>Accessibility</strong> {event.access}</p>}
+        {event.cutoff && !event.closed && <p className="deadline">RSVP by {event.cutoff}</p>}
+      </>}
+      {event.id === 'ceremony' && <>
+        <p className="ceremony-note">This helps Austin plan and doesn’t reserve a USC seat.</p>
+        <a href="https://viterbigrad.usc.edu/masters-commencement-ceremonies/" target="_blank" rel="noreferrer">
+          USC Viterbi guest information <ExternalLink />
+        </a>
+      </>}
     </div>
   </>
 }
 
-function AnswerControls({ event, answer, update }: {
-  event: Occasion, answer: Answer, update: (a: Answer) => void
-}) {
-  const { status, count } = answer
+function Result({ event, answer }: { event: Occasion, answer?: Draft }) {
+  const attending = answer?.status === 'Yes'
+  const links = attending ? calendar({ ...event, status: 'Yes' }) : null
   return <>
-    <fieldset className={status === 'Pending' ? 'unanswered' : ''}>
-      <legend><span className="sr-only">{event.title} · </span>Can you make it?</legend>
-      <div className="choices">
-        {(['Yes', 'No'] as const).map(option =>
-          <label key={option}>
-            <input type="radio" name={event.id} value={option}
-              required checked={status === option}
-              onChange={() => update({ status: option, count: option === 'Yes' ? 1 : 0 })} />
-            <span>{option === 'Yes' ? <Check /> : <X />}
-              {option === 'Yes' ? 'Count me in' : 'Can’t make it'}</span>
-          </label>
-        )}
-      </div>
-    </fieldset>
-    {status === 'Yes' && event.seats > 1 && <div className="guests">
-      <div>How many, including you?<small>Up to {event.seats} people</small></div>
-      <div className="stepper">
-        <button type="button" aria-label="Remove one guest" disabled={count <= 1} onClick={() => update({ status, count: count - 1 })}><Minus /></button>
-        <output aria-label="Number attending">{count}</output>
-        <button type="button" aria-label="Add one guest" disabled={count >= event.seats} onClick={() => update({ status, count: count + 1 })}><Plus /></button>
-      </div>
+    {attending && <strong className="confirmed"><Check />Confirmed · {Number(answer.count)} attending</strong>}
+    {answer?.status === 'No' && <strong>Can’t make it · 0 attending</strong>}
+    {event.closed && <p className="closed">
+      <strong>RSVP closed</strong>
+      {answer ? 'Your saved answer stays the same.' : 'No answer on this form.'}
+    </p>}
+    {links && <div className="calendar">
+      <a href={links.google} target="_blank" rel="noreferrer"><CalendarDays />Google Calendar</a>
+      <a download="graduation.ics" href={'data:text/calendar;charset=utf-8,' + encodeURIComponent(links.ics)}>
+        <Download />Download .ics
+      </a>
     </div>}
   </>
 }
 
-function Result({ event }: { event: Occasion }) {
-  return <>
-    {event.status === 'Yes' ? <strong className="confirmed"><Check /> Confirmed · {event.count} attending</strong>
-      : event.status === 'No' ? <strong>Can’t make it · 0 attending</strong>
-      : <strong>No reply · 0 attending</strong>}
-    {event.closed && <p>RSVP closed</p>}
-    <CalendarLinks event={event} />
-  </>
+function ErrorText({ id, message }: { id: string, message?: string }) {
+  return message ? <span id={id} className="field-error">{message}</span> : null
 }
 
-type NoteMode = 'keep' | 'replace' | 'clear'
-
-function Note({ existing, mode, setMode, value, change }: {
-  existing: boolean, mode: NoteMode, setMode: (value: NoteMode) => void,
-  value: string, change: (value: string) => void
+function PersonField({ id, label, value, onChange, error, hint, readOnly = false, autoComplete = 'off' }: {
+  id: string, label: string, value: string, onChange: (value: string) => void,
+  error?: string, hint?: string, readOnly?: boolean, autoComplete?: string
 }) {
-  return <div className="note">
-    {existing && <>
-      <p>Your saved note is private. Keep it, replace it, or clear it.</p>
-      <select aria-label="Saved note" value={mode} onChange={e => setMode(e.target.value as NoteMode)}>
-        <option value="keep">Keep saved note</option>
-        <option value="replace">Replace saved note</option>
-        <option value="clear">Clear saved note</option>
-      </select>
-    </>}
-    {(!existing || mode === 'replace') && <label>Dietary or access needs <small>{existing ? '(new note)' : '(optional)'}</small>
-      <textarea rows={2} maxLength={500} autoComplete="off" value={value}
-        required={existing} onChange={e => change(e.target.value)} />
-    </label>}
+  const email = autoComplete === 'email'
+  return <div className="person-field">
+    <label htmlFor={id}>{label}</label>
+    <input type={email ? 'email' : 'text'} id={id} value={value} required={!readOnly} readOnly={readOnly}
+      autoComplete={autoComplete} autoCapitalize={email ? 'off' : 'words'} maxLength={email ? 254 : 120}
+      spellCheck={false} aria-invalid={Boolean(error)}
+      aria-describedby={error ? id + '-error' : hint ? id + '-hint' : undefined}
+      onChange={readOnly ? undefined : e => onChange(e.target.value)} />
+    {hint && <small id={id + '-hint'}>{hint}</small>}
+    <ErrorText id={id + '-error'} message={error} />
   </div>
 }
 
-export function Rsvp({ session, invitation, backup }: {
-  session: Session, invitation: Invitation, backup?: ReactNode
+function AnswerControls({ event, answer, attempted, update }: {
+  event: Occasion, answer: Draft, attempted: boolean, update: (value: Draft) => void
 }) {
-  const { run, credential, busy, notice, needsCheck, unreadable } = session
-  const { events, household, revision, hasNote } = invitation
-  const [editing, setEdit] = useState(events.some(e => !e.closed && e.status === 'Pending'))
-  const [answers, setAnswers] = useState<Answers>(() => Object.fromEntries(events.map(e =>
-    [e.id, { status: e.status, count: e.count }])))
-  const [noteMode, setNoteMode] = useState<NoteMode>('keep')
+  const { id } = event
+  const { status, count, companion } = answer
+  const max = limitFor(event)
+  const unavailable = max === 0 && status === 'Yes'
+  const missing = attempted && !status
+  const descriptions = [missing && id + '-required', max === 0 && id + '-full'].filter(Boolean)
+  const problem = countProblem(event, answer)
+  const number = Number(count)
+  const setNumber = (value: string) =>
+    update({ ...answer, count: value, companion: Number(value) === 2 ? companion : '' })
+
+  return <>
+    <fieldset className="attendance">
+      <legend><span className="sr-only">{event.title} · </span>Can you make it?</legend>
+      <div className="choices">
+        {(['Yes', 'No'] as const).map(choice =>
+          <label key={choice}>
+            <input type="radio" name={id} value={choice} required checked={status === choice && !unavailable}
+              disabled={choice === 'Yes' && max === 0}
+              aria-invalid={missing || unavailable}
+              aria-describedby={descriptions.join(' ') || undefined}
+              onChange={() => update({ status: choice, count: choice === 'Yes' ? '1' : '0', companion: '' })} />
+            <span>{choice === 'Yes' ? <Check /> : <X />}{choice === 'Yes' ? 'Count me in' : 'Can’t make it'}</span>
+          </label>)}
+      </div>
+      {missing && <ErrorText id={id + '-required'} message="Please choose an answer." />}
+    </fieldset>
+    {max === 0 && <p id={id + '-full'} className="field-error">This event is full. Please contact Austin.</p>}
+    {status === 'Yes' && max > 0 && <>
+      <div className="guests">
+        <label htmlFor={id + '-count'}>How many people, including you?</label>
+        <div className="stepper">
+          <button type="button" aria-label="Remove one guest" disabled={!number || number <= 1}
+            onClick={() => setNumber(String(Math.max(1, Math.min(max, Math.floor(number) - 1))))}><Minus /></button>
+          <input id={id + '-count'} type="number" inputMode="numeric" required min="1" step="1"
+            max={Number.isFinite(max) ? max : undefined} value={count} autoComplete="off"
+            onChange={e => setNumber(e.target.value)} aria-invalid={Boolean(problem)}
+            aria-describedby={problem ? id + '-count-error' : Number.isFinite(max) ? id + '-limit' : undefined} />
+          <button type="button" aria-label="Add one guest" disabled={number >= max || number >= Number.MAX_SAFE_INTEGER}
+            onClick={() => setNumber(String(Math.max(1, Math.floor(number) + 1)))}><Plus /></button>
+        </div>
+        {Number.isFinite(max) && <small id={id + '-limit'}>{max === 1 ? 'Just you' : id === 'ceremony' ? 'Up to ' + max + ' people' : 'You and up to one companion'}</small>}
+        <ErrorText id={id + '-count-error'} message={problem} />
+      </div>
+      {needsCompanion(event, answer) && !problem &&
+        <PersonField id={id + '-companion'} label="Companion’s full name" value={companion}
+          error={attempted && !validName(companion) ? 'Enter your companion’s full name.' : undefined}
+          onChange={name => update({ ...answer, companion: name })} />}
+    </>}
+  </>
+}
+
+export function Rsvp({ session, invitation }: { session: Session, invitation: Invitation }) {
+  const { busy, notice, uncertain, save, reset } = session
+  const { events, revision, mode } = invitation
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
   const [note, setNote] = useState('')
-  const [validation, setValidation] = useState(false)
-  const last = useRef<Submission | null>(null)
-  const open = events.filter(e => !e.closed)
-  const edit = editing && open.length > 0
-  const accepted = events.some(e => e.status === 'Yes')
-  const declined = events.every(e => e.status === 'No')
-  const receipt = useRef<HTMLHeadingElement>(null)
+  const [answers, setAnswers] = useState<Drafts>({})
+  const [confirmed, setConfirmed] = useState<Drafts>({})
+  const [attempted, setAttempted] = useState(false)
+  const [receipt, setReceipt] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const open = events.filter(event => !event.closed)
+  const editing = !receipt && open.length > 0
+  const accepted = events.some(event => confirmed[event.id]?.status === 'Yes')
 
   useEffect(() => {
-    if (!edit && session.version > 1) {
-      receipt.current?.focus({ preventScroll: true })
-      receipt.current?.scrollIntoView({ block: 'start' })
+    // Do not scroll the torch away on initial unlock.
+    if (revision > 0) {
+      heading.current?.focus({ preventScroll: true })
+      heading.current?.scrollIntoView({ block: 'start' })
     }
-  }, [edit, session.version])
+  }, [revision, receipt])
 
-  function submit() {
-    if (busy || needsCheck) return
-    const choices = open.map(({ id }) => ({ id, ...answers[id] }))
-    if (choices.some(a => a.status === 'Pending')) {
-      setValidation(true)
-      return focusQuestion()
+  const valid = validName(name) && validEmail(email) && open.every(event => {
+    const draft = answers[event.id]
+    return draft?.status && !countProblem(event, draft)
+      && (!needsCompanion(event, draft) || validName(draft.companion))
+  })
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!editing || busy) return
+    if (!uncertain && !valid) {
+      setAttempted(true)
+      requestAnimationFrame(() => {
+        form.current?.querySelector<HTMLElement>('[aria-invalid=true]:enabled')?.focus()
+      })
+      return
     }
-    const next: Submission = { answers: choices as Submission['answers'], revision, requestId: '' }
-    if (noteMode === 'clear') next.note = ''
-    else if ((!hasNote || noteMode === 'replace') && note.trim()) next.note = note.trim()
-    const prior = last.current
-    next.requestId = prior && JSON.stringify(prior.answers) === JSON.stringify(next.answers) && prior.note === next.note
-      ? prior.requestId : crypto.randomUUID()
-    last.current = next
-    void run(credential, next)
+    const choices = open.map((event): Answer => {
+      const draft = answers[event.id]!
+      return {
+        id: event.id, status: draft.status!, count: draft.status === 'No' ? 0 : Number(draft.count),
+        companion: needsCompanion(event, draft) ? draft.companion.trim() : '',
+      }
+    })
+    const saved = await save(uncertain ? undefined : {
+      name: name.trim(), email: email.trim().toLowerCase(), note: note.trim(), answers: choices,
+    })
+    if (saved) {
+      setConfirmed({ ...confirmed, ...Object.fromEntries(open.map(event => [event.id, answers[event.id]])) })
+      setReceipt(true)
+      setAttempted(false)
+    }
   }
 
-  return <section className="rsvp" aria-labelledby="reply-title">
-    <h2 className="rsvp-heading" id="reply-title" ref={receipt} tabIndex={-1}>
-      {edit ? 'Your RSVP' : accepted ? 'See you there! Fight On!' : declined ? 'Thanks for letting me know. You’ll be missed!' : 'Your invitation'}
-    </h2>
-    <p className="welcome">Hi, {household}!</p>
-    <div aria-busy={busy}>
-      {events.map(event => <article className="stub" key={event.id} aria-label={event.title}>
-        <Details event={event} />
-        <div className="response">
-          {event.closed || !edit ? <Result event={event} /> :
-            <fieldset disabled={busy || needsCheck}>
-              <AnswerControls event={event} answer={answers[event.id]}
-                update={answer => { setValidation(false); setAnswers({ ...answers, [event.id]: answer }) }} />
-            </fieldset>}
-        </div>
-      </article>)}
-      {edit && <fieldset disabled={busy || needsCheck}>
-        <Note existing={hasNote} mode={noteMode} setMode={setNoteMode} value={note} change={setNote} />
+  return <section className="rsvp" id="rsvp" aria-labelledby="reply-title">
+    <div className="reply-header">
+      <h2 className="rsvp-heading" id="reply-title" ref={heading} tabIndex={-1}>
+        {receipt ? 'RSVP saved' : revision && editing ? 'Edit my RSVP' : 'Your RSVP'}
+      </h2>
+      {mode === 'Test' && <span className="test-mode">Test mode · Use fictional details</span>}
+    </div>
+    {receipt && <p className="thanks">{accepted ? 'See you there! Fight On!' : 'Thanks for letting me know. You’ll be missed!'}</p>}
+    <form onSubmit={submit} ref={form} noValidate>
+      {editing && <fieldset className="respondent" disabled={busy || uncertain}>
+        <legend className="sr-only">Your details</legend>
+        <PersonField id="guest-name" label="Full name" autoComplete="name" value={name} onChange={setName}
+          error={attempted && !validName(name) ? 'Enter your full name.' : undefined} />
+        <PersonField id="guest-email" label="Email address" autoComplete="email" value={email} readOnly={revision > 0}
+          hint={revision > 0 ? 'Contact Austin to change your email address.' : undefined}
+          onChange={setEmail} error={attempted && !validEmail(email) ? 'Enter a valid email address.' : undefined} />
+        <p className="count-children">Include yourself and any children in each count.</p>
       </fieldset>}
-      <p className="privacy"><LockKeyhole /> <span>Austin saves replies and notes in a private planning sheet. Anyone with your link can view and change your RSVP. Saved notes stay private.</span></p>
-    </div>
-    <div role="status">{busy ? (needsCheck ? 'Checking your RSVP…' : 'Saving your RSVP…') : ''}</div>
-    {validation && <p role="alert" className="error">Please choose whether you can make it.</p>}
-    {notice && <p role="alert" className="error">{notice}</p>}
-    <div className="reply-actions">
-      {needsCheck ? <button className="primary" disabled={busy} onClick={() => run(credential)}>Check saved RSVP</button>
-        : edit ? <button className="primary" disabled={busy || (noteMode === 'replace' && !note.trim())}
-          onClick={submit}>Save RSVP <ArrowRight /></button>
-        : open.length > 0 && <button className="primary" onClick={() => {
-          setEdit(true)
-          requestAnimationFrame(() => {
-            const first = document.querySelector<HTMLInputElement>('.response input:checked')
-            if (first) first.focus()
-            else focusQuestion()
-          })
-        }}>Edit RSVP</button>}
-    </div>
-    {unreadable && backup}
+      {events.map(event =>
+        <article key={event.id} className="stub" aria-label={event.title}>
+          <Details event={event} receipt={receipt} />
+          <div className="response">
+            {event.closed || !editing ? <Result event={event} answer={confirmed[event.id]} /> :
+              <fieldset disabled={busy || uncertain}>
+                <legend className="sr-only">{event.title} response</legend>
+                <AnswerControls event={event} answer={answers[event.id] || empty} attempted={attempted}
+                  update={value => setAnswers({ ...answers, [event.id]: value })} />
+              </fieldset>}
+          </div>
+        </article>)}
+      {editing && <>
+        <label className="note">Dietary or accessibility needs <small>(optional)</small>
+          <textarea rows={2} maxLength={500} autoComplete="off" disabled={busy || uncertain}
+            value={note} onChange={e => setNote(e.target.value)} />
+        </label>
+        <p className="privacy"><LockKeyhole /><span>Austin receives your contact details, attendance and note in a private planning sheet.</span></p>
+      </>}
+      {!editing && <p className="privacy"><LockKeyhole /><span>
+        {receipt && open.length > 0 ? 'You can edit here until you leave this page or enter another code. ' : ''}
+        Need to change a reply? Contact Austin.
+      </span></p>}
+      <div role="status">{busy && 'Saving your RSVP…'}</div>
+      {attempted && !valid && editing && !notice && <p role="alert" className="error">Please check the highlighted fields.</p>}
+      {notice && <p id="save-error" role="alert" className="error">
+        {open.length ? notice : 'The RSVP window has closed. Contact Austin for changes.'}
+      </p>}
+      <div className="reply-actions">
+        {editing && <button type="submit" className="primary" disabled={busy} aria-describedby={notice ? 'save-error' : undefined}>
+          {uncertain ? 'Retry same RSVP' : 'Save RSVP'} <ArrowRight />
+        </button>}
+        {receipt && open.length > 0 && <button type="button" className="primary" onClick={() => setReceipt(false)}>Edit my RSVP</button>}
+        {!uncertain && <button type="button" className="reset" disabled={busy} onClick={reset}>Enter another code</button>}
+      </div>
+      {editing && <p className="contact">Need to change a reply? Contact Austin.</p>}
+    </form>
   </section>
 }

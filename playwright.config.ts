@@ -13,7 +13,7 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      testMatch: /(?:flows|backup)\.spec\.ts$/,
+      testMatch: /(?:flows|backup|demo|layout|torch)\.spec\.ts$/,
       use: { browserName: 'webkit', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } },
     },
   ],

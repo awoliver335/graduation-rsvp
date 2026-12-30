@@ -23,6 +23,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Reject private setup files before running project scripts
+        shell: bash
+        run: |
+          # Inspect the clean checkout before installing dependencies. Keep paths and matches out of logs.
+          blocked=$(find . -name .git -prune -o \( -type l -o -iname '.env*' -o -iname '.local' \
+            -o -iname 'owner' -o -iname 'reference' -o -iname '*_kit' -o -iname '*_prompt.md' \
+            -o -iname 'approved-desktop.png' -o -iname 'start_here.md' -o -iname '*.pdf' \
+            -o -iname '*.zip' -o -iname '*.csv' -o -iname '*.tsv' -o -iname '*.xls*' \
+            -o -iname '*.map' \) -printf x -quit)
+          if [[ -n "$blocked" ]]; then
+            echo "::error::Remove setup materials, data exports, source maps and symbolic links from the checkout."
+            exit 1
+          fi
+          if grep -iqE 'docs\.google\.com/spreadsheets/|script\.google\.com/macros/s/' src/preview.ts tests/backend-fixture.mjs; then
+            echo "::error::Keep spreadsheet and deployment links out of demo and test fixtures."
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -56,9 +73,13 @@ jobs:
           if [[ -n "$VITE_APPS_SCRIPT_URL" ]]; then
             grep -Fq "$VITE_APPS_SCRIPT_URL" dist/assets/*.js
           fi
-          if [[ -n "$(find dist \( -type l -o -iname '*.gs' -o -iname '*.map' -o -iname 'Guest.html' -o -iname 'Print.html' \) -print -quit)" ]] ||
-             grep -rIqE 'DEMO-(BOTH|DINNER|PARTY|CLOSED)|SpreadsheetApp\.openById' dist; then
-            echo "::error::Found development data or non-public source in dist."
+          blocked=$(find dist -regextype posix-extended \( -type l -o -type f \
+            ! -regex 'dist/(index\.html|[^/]+\.(svg|png|webp|txt)|(assets|fonts)/[^/]+\.(js|css|woff2|svg|png|webp|txt))' \
+            \) -printf x -quit)
+          if [[ -n "$blocked" ]] ||
+             grep -rIiqE 'SAMPLE[- ]?[AB]\b|Use Google Sheet codes|demo-tools|SpreadsheetApp\.openById|docs\.google\.com/spreadsheets/|[?#]invite=|sourceMappingURL=' \
+               dist google-apps-script/{Guest,Print}.html; then
+            echo "::error::Review the static build and Google templates for unsupported files, development data or private references."
             exit 1
           fi
       - name: Package only the production site

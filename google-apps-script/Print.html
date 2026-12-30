@@ -3,169 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>View &amp; print invitations</title>
+  <title>Austin’s Graduation Weekend</title>
   <style>
     :root {
-      --ink: #231d1b;
-      --cardinal: #900;
-      --muted: #6a544a;
-      --line: #dacbbc;
-      --ivory: #fff8e9;
-      --gold: #fc0;
-      font: 15px/1.4 "Segoe UI", Arial, sans-serif;
+      --ink: #231d1b; --muted: #65564a; --red: #900; --gold: #fc0;
+      --paper: #fff8e9; --rule: #baa58d;
+      font: 15px/1.45 "Segoe UI", Arial, sans-serif;
       color: var(--ink);
     }
     * { box-sizing: border-box }
-    body, p, h1, h2, fieldset { margin: 0 }
-    button, input { font: inherit; accent-color: var(--cardinal); color: inherit }
-    button, label, input[type="checkbox"], input[type="radio"] { cursor: pointer }
-    :focus-visible { outline: 3px solid #0058a6; outline-offset: 2px }
-    button {
-      background: white;
-      border: 1px solid var(--line);
-      border-radius: 5px;
-      color: var(--cardinal);
-      padding: 7px 11px;
-      font-weight: bold;
-      min-height: 38px;
+    [hidden] { display: none !important }
+    body, p, fieldset, h1 { margin: 0 }
+    body { border-top: 5px solid var(--red) }
+    main { max-width: 700px; padding: 20px; margin: auto }
+    h1 { font-size: 23px; line-height: 1.2; color: var(--red); margin-bottom: 10px }
+    p { margin-bottom: 10px }
+    .caption { text-transform: uppercase; letter-spacing: .1em; font-size: 12px; font-weight: bold }
+    .muted { color: var(--muted); font-size: 14px }
+    .grid { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+    .grid > * { flex: 1 1 160px; min-width: 0 }
+    fieldset { border: 0; min-width: 0; padding: 0 }
+    .event { border-top: 1px dashed var(--rule); margin-top: 15px; padding-top: 10px }
+    legend, label { font-weight: 650 }
+    legend { color: var(--red); padding: 0 10px 0 0 }
+    label { display: block; margin: 6px 0 }
+    input, button, select, textarea {
+      font: inherit; color: inherit; background: white;
+      border: 1px solid #78604f; border-radius: 5px;
+      padding: 9px; min-height: 44px;
     }
-    button:hover { border-color: var(--cardinal); background: var(--ivory) }
-    button:disabled { cursor: default; opacity: .48 }
-    input[type="search"], input[type="text"] {
-      width: 100%;
-      padding: 9px;
-      border: 1px solid #937a70;
-      border-radius: 5px;
-    }
-    input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; flex: none; margin: 0 }
-    h1, h2, legend { font-size: 18px; font-weight: 700; padding: 0 }
-    h1 { font-size: 22px; color: var(--cardinal) }
-    .muted { color: var(--muted); font-size: 13px }
-    .controls { height: 100vh; display: flex; flex-direction: column }
-    header { background: var(--ivory); border-top: 5px solid var(--cardinal); padding: 12px 20px }
-    header b { margin-right: 8px }
-    #destination { overflow-wrap: anywhere }
-    main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, .96fr); flex: 1; min-height: 0 }
-    section { min-width: 0; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px }
-    section + section { border-left: 1px solid var(--line) }
-    .bar, .row, footer { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-    .bar label, .row label, fieldset label { display: flex; align-items: center; gap: 9px }
-    .bar label { min-height: 36px; font-weight: 600 }
-    .bar button { border: 0 }
-    #roster { min-height: 106px; flex: 1; overflow-y: auto; padding: 4px; border-block: 1px solid var(--line) }
-    .row { padding: 6px; font-size: 14px }
-    .row + .row { border-top: 1px solid var(--line) }
-    .row:has(:checked) { background: var(--ivory) }
-    .row label { flex: 1; min-height: 44px; overflow-wrap: anywhere }
-    .row small { display: block; color: var(--muted); font: 12px/1.4 Consolas, monospace }
-    .row button { flex: none }
-    fieldset { padding: 0; border: 0 }
-    fieldset label { min-height: 38px }
-    .preview { background: var(--ivory); padding: 10px; border-block: 1px solid var(--line) }
-    #preview-caption { margin-bottom: 8px; font-weight: 600 }
-    .explain { min-height: 38px }
-    footer { border-top: 1px solid var(--line); padding: 12px 20px; flex-wrap: wrap; background: white }
-    #feedback { color: var(--cardinal); overflow-wrap: anywhere; flex: 1 }
-    #manual { width: 100%; padding-bottom: 8px }
-    #print {
-      background: var(--gold);
-      color: var(--ink);
-      min-height: 46px;
-      padding-inline: 24px;
-      border: 1px solid transparent;
-    }
-    #print:hover:enabled { border-color: var(--ink) }
+    input, select, textarea { display: block; width: 100%; font-weight: 400; margin: 4px 0 0 }
+    button { cursor: pointer; font-weight: 650; color: var(--red) }
+    button:hover { background: var(--paper) }
+    button:disabled { cursor: default; opacity: .55 }
+    :focus-visible { outline: 3px solid #0058a6; outline-offset: 3px }
+    .primary { background: var(--gold); color: var(--ink); border-color: var(--ink); padding-inline: 19px; margin-block: 5px }
+    .primary:hover { background: #ffde59 }
+    .code { display: flex; gap: 7px; align-items: center }
+    .code input { min-width: 0; margin: 0; font-family: Consolas, monospace }
+    .confirm { margin: 16px 0 10px; display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--paper); cursor: pointer }
+    .confirm input { width: 20px; height: 20px; flex: none; min-height: 0; accent-color: var(--red); margin: 0 }
+    #message { font-weight: 650; color: var(--red); margin: 0; overflow-wrap: anywhere }
+    #message:not(:empty) { padding: 12px 0 }
     .ticket {
-      background: white;
-      display: grid;
-      grid-template-columns: 39% minmax(0, 1fr);
-      align-items: center;
-      color: var(--ink);
-      border: 1px solid var(--ink);
-      border-top: 4px solid var(--cardinal);
-      min-height: 1.9in;
-      padding: 8px 4px;
-      font: 12px/1.25 Arial, sans-serif;
-      text-align: center;
-      overflow-wrap: anywhere;
+      display: grid; grid-template-columns: 40% minmax(0, 1fr); align-items: center;
+      text-align: center; width: min(100%, 430px); min-height: 2in;
+      border: 1px solid var(--ink); border-top: 5px solid var(--red);
+      margin: 18px auto; padding: 12px 8px;
+      break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact;
     }
-    .ticket svg { display: block; width: 100%; height: auto; shape-rendering: crispEdges }
-    .details { padding: 2px 7px; border-left: 1px dashed #8e7970 }
-    .edition { font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--cardinal); font-size: 11px }
-    .name { font: bold 16px/1.1 Georgia, serif; margin-block: 7px; white-space: pre-wrap }
-    .code { font: bold 14px/1.4 Consolas, monospace; margin-bottom: 5px }
-    .hint { margin-top: 7px; font-size: 11px; color: var(--muted) }
-    .site { font-size: 10px; color: #453733 }
-    #sheet { display: none }
-    @media screen and (max-width: 720px), screen and (max-height: 500px) {
-      .controls { height: auto }
-      main { display: block }
-      section + section { border: 0 }
-      #roster { flex: none; height: 190px }
-      footer { position: sticky; bottom: 0 }
+    #qr svg { display: block; width: 100%; height: auto; shape-rendering: crispEdges }
+    .ticket section { border-left: 1px dashed var(--rule); padding: 4px 8px; min-width: 0 }
+    .ticket h2 { font: bold 20px/1.1 Georgia, serif; margin: 0 0 8px; color: var(--red) }
+    .ticket p { font-size: 13px; margin: 5px 0 }
+    .ticket .blank { margin: 16px 0 10px; display: flex; align-items: end; gap: 6px; white-space: nowrap }
+    .blank::after { content: ''; border-bottom: 1px solid var(--ink); flex: 1 }
+    .ticket .site { font-size: 11px; overflow-wrap: anywhere }
+    @media(max-width: 440px) {
+      main { padding: 14px }
+      .ticket { grid-template-columns: 1fr }
+      #qr { max-width: 170px; margin: auto }
+      .ticket section { border: 0 }
+      .code { flex-wrap: wrap }
+      .code input { flex-basis: 100% }
     }
-    @page { margin: .35in }
+    @page { margin: .4in }
     @media print {
-      .controls { display: none }
-      #sheet { display: block }
-      .ticket {
-        display: inline-grid;
-        width: 49%;
-        min-height: 2.15in;
-        margin: 0 1% .1in 0;
-        vertical-align: top;
-        break-inside: avoid;
-        page-break-inside: avoid;
-        print-color-adjust: exact;
-        -webkit-print-color-adjust: exact;
-      }
+      body { border: 0 }
+      main { margin: 0; padding: 0 }
+      main > :not(.ticket), body > :not(main) { display: none !important }
+      .ticket { margin: 0; width: 4.4in; max-width: 100% }
     }
   </style>
 </head>
 <body>
-  <!-- HtmlService contextually escapes this value. Render all household fields as text. -->
-  <input type="hidden" id="print-data" value="<?= JSON.stringify(printData) ?>">
-  <div class="controls">
+  <!-- Apps Script escapes the template value in its HTML attribute context. -->
+  <input type="hidden" id="host-data" value="<?= JSON.stringify(hostData) ?>">
+  <main>
     <header>
-      <h1>Austin’s Graduation Weekend</h1>
-      <p><b>QR destination</b><span id="destination"></span></p>
+      <p class="caption">Austin’s Graduation Weekend</p>
+      <h1 id="title">Graduation</h1>
     </header>
-    <main>
-      <section aria-labelledby="title">
-        <h2 id="title">Households</h2>
-        <input type="search" placeholder="Find a household" aria-label="Find a household" id="search" autocomplete="off">
-        <div class="bar">
-          <label><input type="checkbox" id="all"><span id="all-text">Select all</span></label>
-          <button id="clear">Clear selection</button>
-        </div>
-        <div id="roster"></div>
-        <p class="muted">Anyone with a personal link or code can view and change that household’s RSVP. Keep these private.</p>
+    <article id="ticket" class="ticket" hidden>
+      <div id="qr" role="img" aria-label="QR for Austin’s graduation website"></div>
+      <section>
+        <h2>Austin Oliver</h2>
+        <p>Class of 2027</p>
+        <p><strong>Scan to RSVP</strong></p>
+        <p class="blank">Invitation code</p>
+        <p class="site" id="site"></p>
       </section>
-      <section aria-label="Label options">
-        <fieldset>
-          <legend>QR on each label</legend>
-          <label><input type="radio" name="mode" value="personal" checked>Personal link</label>
-          <label><input type="radio" name="mode" value="generic">Generic site + individual code</label>
-        </fieldset>
-        <p id="explain" class="muted explain" aria-live="polite"></p>
-        <div class="preview" id="preview">
-          <p class="muted" id="preview-caption"></p>
-          <div id="sample"></div>
-        </div>
-        <p class="muted">Check the destination above and scan a proof before printing the full set. Turn off browser headers and footers.</p>
-      </section>
-    </main>
-    <footer>
-      <label id="manual" hidden>Copy the selected personal link with Ctrl+C or ⌘C.
-        <input id="source" type="text" readonly autocomplete="off" spellcheck="false">
-      </label>
-      <span id="feedback" role="status"></span>
-      <strong id="count" aria-live="polite"></strong>
-      <button id="print" disabled>Print labels</button>
-    </footer>
-  </div>
-  <div id="sheet"></div>
-
+    </article>
+    <section id="print" hidden>
+      <p>Use the same QR for everyone. Write the appropriate code on the blank line before sending.</p>
+      <p class="muted">Turn off browser headers and footers. Scan one proof before printing more copies.</p>
+      <button id="print-button" class="primary">Print site QR</button>
+    </section>
+    <form id="editor" autocomplete="off" hidden>
+      <fieldset id="fields">
+        <section id="codes" hidden>
+          <p id="code-status"></p>
+          <p>Keep each code in a private place before saving. The tracker can’t display it again.</p>
+          <p class="muted">Use 6–32 letters or digits. Case, spaces and hyphens are ignored. A replacement disables the previous code and keeps existing RSVPs.</p>
+          <div id="new-codes"></div>
+        </section>
+        <section id="correct" hidden>
+          <p id="record-info"></p>
+          <p class="muted">Verify the guest’s request before changing a reply. Owner corrections can change closed events. Event limits still apply.</p>
+          <label>Full name<input id="name" required minlength="2" maxlength="120"></label>
+          <label>Email<input id="email" type="email" required maxlength="254"></label>
+          <div id="answers"></div>
+          <label>Private note<textarea id="note" rows="2" maxlength="500"></textarea></label>
+        </section>
+        <label class="confirm"><input id="confirm" type="checkbox" required><span id="confirm-label"></span></label>
+        <button id="save" type="submit" class="primary">Save</button>
+      </fieldset>
+    </form>
+    <p id="message" role="status" tabindex="-1"></p>
+    <button type="button" id="verify" hidden>Check save status</button>
+    <button type="button" id="done" hidden>Done</button>
+  </main>
   <script id="qr-encoder">
     /*!
      * qrcode-generator 2.0.4, dist/qrcode.mjs, wrapped and minified with esbuild
@@ -198,13 +155,10 @@
 `}return C.substring(0,C.length-1)},y.renderTo2dContext=function(r,u){u=u||2;const n=y.getModuleCount();for(let f=0;f<n;f++)for(let i=0;i<n;i++)r.fillStyle=y.isDark(f,i)?"black":"white",r.fillRect(i*u,f*u,u,u)},y};v.stringToBytes=function(w){const x=[];for(let d=0;d<w.length;d+=1){const o=w.charCodeAt(d);x.push(o&255)}return x},v.createStringToBytes=function(w,x){const d=(function(){const s=q(w),l=function(){const c=s.read();if(c==-1)throw"eof";return c};let e=0;const t={};for(;;){const c=s.read();if(c==-1)break;const p=l(),y=l(),h=l(),a=String.fromCharCode(c<<8|p),_=y<<8|h;t[a]=_,e+=1}if(e!=x)throw e+" != "+x;return t})(),o=63;return function(s){const l=[];for(let e=0;e<s.length;e+=1){const t=s.charCodeAt(e);if(t<128)l.push(t);else{const c=d[s.charAt(e)];typeof c=="number"?(c&255)==c?l.push(c):(l.push(c>>>8),l.push(c&255)):l.push(o)}}return l}};const k={MODE_NUMBER:1,MODE_ALPHA_NUM:2,MODE_8BIT_BYTE:4,MODE_KANJI:8},j={L:1,M:0,Q:3,H:2},N={PATTERN000:0,PATTERN001:1,PATTERN010:2,PATTERN011:3,PATTERN100:4,PATTERN101:5,PATTERN110:6,PATTERN111:7},O=(function(){const w=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],x=1335,d=7973,o=21522,s={},l=function(e){let t=0;for(;e!=0;)t+=1,e>>>=1;return t};return s.getBCHTypeInfo=function(e){let t=e<<10;for(;l(t)-l(x)>=0;)t^=x<<l(t)-l(x);return(e<<10|t)^o},s.getBCHTypeNumber=function(e){let t=e<<12;for(;l(t)-l(d)>=0;)t^=d<<l(t)-l(d);return e<<12|t},s.getPatternPosition=function(e){return w[e-1]},s.getMaskFunction=function(e){switch(e){case N.PATTERN000:return function(t,c){return(t+c)%2==0};case N.PATTERN001:return function(t,c){return t%2==0};case N.PATTERN010:return function(t,c){return c%3==0};case N.PATTERN011:return function(t,c){return(t+c)%3==0};case N.PATTERN100:return function(t,c){return(Math.floor(t/2)+Math.floor(c/3))%2==0};case N.PATTERN101:return function(t,c){return t*c%2+t*c%3==0};case N.PATTERN110:return function(t,c){return(t*c%2+t*c%3)%2==0};case N.PATTERN111:return function(t,c){return(t*c%3+(t+c)%2)%2==0};default:throw"bad maskPattern:"+e}},s.getErrorCorrectPolynomial=function(e){let t=K([1],0);for(let c=0;c<e;c+=1)t=t.multiply(K([1,H.gexp(c)],0));return t},s.getLengthInBits=function(e,t){if(1<=t&&t<10)switch(e){case k.MODE_NUMBER:return 10;case k.MODE_ALPHA_NUM:return 9;case k.MODE_8BIT_BYTE:return 8;case k.MODE_KANJI:return 8;default:throw"mode:"+e}else if(t<27)switch(e){case k.MODE_NUMBER:return 12;case k.MODE_ALPHA_NUM:return 11;case k.MODE_8BIT_BYTE:return 16;case k.MODE_KANJI:return 10;default:throw"mode:"+e}else if(t<41)switch(e){case k.MODE_NUMBER:return 14;case k.MODE_ALPHA_NUM:return 13;case k.MODE_8BIT_BYTE:return 16;case k.MODE_KANJI:return 12;default:throw"mode:"+e}else throw"type:"+t},s.getLostPoint=function(e){const t=e.getModuleCount();let c=0;for(let h=0;h<t;h+=1)for(let a=0;a<t;a+=1){let _=0;const P=e.isDark(h,a);for(let D=-1;D<=1;D+=1)if(!(h+D<0||t<=h+D))for(let E=-1;E<=1;E+=1)a+E<0||t<=a+E||D==0&&E==0||P==e.isDark(h+D,a+E)&&(_+=1);_>5&&(c+=3+_-5)}for(let h=0;h<t-1;h+=1)for(let a=0;a<t-1;a+=1){let _=0;e.isDark(h,a)&&(_+=1),e.isDark(h+1,a)&&(_+=1),e.isDark(h,a+1)&&(_+=1),e.isDark(h+1,a+1)&&(_+=1),(_==0||_==4)&&(c+=3)}for(let h=0;h<t;h+=1)for(let a=0;a<t-6;a+=1)e.isDark(h,a)&&!e.isDark(h,a+1)&&e.isDark(h,a+2)&&e.isDark(h,a+3)&&e.isDark(h,a+4)&&!e.isDark(h,a+5)&&e.isDark(h,a+6)&&(c+=40);for(let h=0;h<t;h+=1)for(let a=0;a<t-6;a+=1)e.isDark(a,h)&&!e.isDark(a+1,h)&&e.isDark(a+2,h)&&e.isDark(a+3,h)&&e.isDark(a+4,h)&&!e.isDark(a+5,h)&&e.isDark(a+6,h)&&(c+=40);let p=0;for(let h=0;h<t;h+=1)for(let a=0;a<t;a+=1)e.isDark(a,h)&&(p+=1);const y=Math.abs(100*p/t/t-50)/5;return c+=y*10,c},s})(),H=(function(){const w=new Array(256),x=new Array(256);for(let o=0;o<8;o+=1)w[o]=1<<o;for(let o=8;o<256;o+=1)w[o]=w[o-4]^w[o-5]^w[o-6]^w[o-8];for(let o=0;o<255;o+=1)x[w[o]]=o;const d={};return d.glog=function(o){if(o<1)throw"glog("+o+")";return x[o]},d.gexp=function(o){for(;o<0;)o+=255;for(;o>=256;)o-=255;return w[o]},d})(),K=function(w,x){if(typeof w.length>"u")throw w.length+"/"+x;const d=(function(){let s=0;for(;s<w.length&&w[s]==0;)s+=1;const l=new Array(w.length-s+x);for(let e=0;e<w.length-s;e+=1)l[e]=w[e+s];return l})(),o={};return o.getAt=function(s){return d[s]},o.getLength=function(){return d.length},o.multiply=function(s){const l=new Array(o.getLength()+s.getLength()-1);for(let e=0;e<o.getLength();e+=1)for(let t=0;t<s.getLength();t+=1)l[e+t]^=H.gexp(H.glog(o.getAt(e))+H.glog(s.getAt(t)));return K(l,0)},o.mod=function(s){if(o.getLength()-s.getLength()<0)return o;const l=H.glog(o.getAt(0))-H.glog(s.getAt(0)),e=new Array(o.getLength());for(let t=0;t<o.getLength();t+=1)e[t]=o.getAt(t);for(let t=0;t<s.getLength();t+=1)e[t]^=H.gexp(H.glog(s.getAt(t))+l);return K(e,0).mod(s)},o},F=(function(){const w=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],x=function(s,l){const e={};return e.totalCount=s,e.dataCount=l,e},d={},o=function(s,l){switch(l){case j.L:return w[(s-1)*4+0];case j.M:return w[(s-1)*4+1];case j.Q:return w[(s-1)*4+2];case j.H:return w[(s-1)*4+3];default:return}};return d.getRSBlocks=function(s,l){const e=o(s,l);if(typeof e>"u")throw"bad rs block @ typeNumber:"+s+"/errorCorrectionLevel:"+l;const t=e.length/3,c=[];for(let p=0;p<t;p+=1){const y=e[p*3+0],h=e[p*3+1],a=e[p*3+2];for(let _=0;_<y;_+=1)c.push(x(h,a))}return c},d})(),S=function(){const w=[];let x=0;const d={};return d.getBuffer=function(){return w},d.getAt=function(o){const s=Math.floor(o/8);return(w[s]>>>7-o%8&1)==1},d.put=function(o,s){for(let l=0;l<s;l+=1)d.putBit((o>>>s-l-1&1)==1)},d.getLengthInBits=function(){return x},d.putBit=function(o){const s=Math.floor(x/8);w.length<=s&&w.push(0),o&&(w[s]|=128>>>x%8),x+=1},d},X=function(w){const x=k.MODE_NUMBER,d=w,o={};o.getMode=function(){return x},o.getLength=function(e){return d.length},o.write=function(e){const t=d;let c=0;for(;c+2<t.length;)e.put(s(t.substring(c,c+3)),10),c+=3;c<t.length&&(t.length-c==1?e.put(s(t.substring(c,c+1)),4):t.length-c==2&&e.put(s(t.substring(c,c+2)),7))};const s=function(e){let t=0;for(let c=0;c<e.length;c+=1)t=t*10+l(e.charAt(c));return t},l=function(e){if("0"<=e&&e<="9")return e.charCodeAt(0)-48;throw"illegal char :"+e};return o},Z=function(w){const x=k.MODE_ALPHA_NUM,d=w,o={};o.getMode=function(){return x},o.getLength=function(l){return d.length},o.write=function(l){const e=d;let t=0;for(;t+1<e.length;)l.put(s(e.charAt(t))*45+s(e.charAt(t+1)),11),t+=2;t<e.length&&l.put(s(e.charAt(t)),6)};const s=function(l){if("0"<=l&&l<="9")return l.charCodeAt(0)-48;if("A"<=l&&l<="Z")return l.charCodeAt(0)-65+10;switch(l){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+l}};return o},$=function(w){const x=k.MODE_8BIT_BYTE,d=w,o=v.stringToBytes(w),s={};return s.getMode=function(){return x},s.getLength=function(l){return o.length},s.write=function(l){for(let e=0;e<o.length;e+=1)l.put(o[e],8)},s},W=function(w){const x=k.MODE_KANJI,d=w,o=v.stringToBytes;(function(e,t){const c=o(e);if(c.length!=2||(c[0]<<8|c[1])!=t)throw"sjis not supported."})("\u53CB",38726);const s=o(w),l={};return l.getMode=function(){return x},l.getLength=function(e){return~~(s.length/2)},l.write=function(e){const t=s;let c=0;for(;c+1<t.length;){let p=(255&t[c])<<8|255&t[c+1];if(33088<=p&&p<=40956)p-=33088;else if(57408<=p&&p<=60351)p-=49472;else throw"illegal char at "+(c+1)+"/"+p;p=(p>>>8&255)*192+(p&255),e.put(p,13),c+=2}if(c<t.length)throw"illegal char at "+(c+1)},l},Y=function(){const w=[],x={};return x.writeByte=function(d){w.push(d&255)},x.writeShort=function(d){x.writeByte(d),x.writeByte(d>>>8)},x.writeBytes=function(d,o,s){o=o||0,s=s||d.length;for(let l=0;l<s;l+=1)x.writeByte(d[l+o])},x.writeString=function(d){for(let o=0;o<d.length;o+=1)x.writeByte(d.charCodeAt(o))},x.toByteArray=function(){return w},x.toString=function(){let d="";d+="[";for(let o=0;o<w.length;o+=1)o>0&&(d+=","),d+=w[o];return d+="]",d},x},V=function(){let w=0,x=0,d=0,o="";const s={},l=function(t){o+=String.fromCharCode(e(t&63))},e=function(t){if(t<0)throw"n:"+t;if(t<26)return 65+t;if(t<52)return 97+(t-26);if(t<62)return 48+(t-52);if(t==62)return 43;if(t==63)return 47;throw"n:"+t};return s.writeByte=function(t){for(w=w<<8|t&255,x+=8,d+=1;x>=6;)l(w>>>x-6),x-=6},s.flush=function(){if(x>0&&(l(w<<6-x),w=0,x=0),d%3!=0){const t=3-d%3;for(let c=0;c<t;c+=1)o+="="}},s.toString=function(){return o},s},q=function(w){const x=w;let d=0,o=0,s=0;const l={};l.read=function(){for(;s<8;){if(d>=x.length){if(s==0)return-1;throw"unexpected end of file./"+s}const c=x.charAt(d);if(d+=1,c=="=")return s=0,-1;if(c.match(/^\s$/))continue;o=o<<6|e(c.charCodeAt(0)),s+=6}const t=o>>>s-8&255;return s-=8,t};const e=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(t==43)return 62;if(t==47)return 63;throw"c:"+t};return l},z=function(w,x){const d=w,o=x,s=new Array(w*x),l={};l.setPixel=function(p,y,h){s[y*d+p]=h},l.write=function(p){p.writeString("GIF87a"),p.writeShort(d),p.writeShort(o),p.writeByte(128),p.writeByte(0),p.writeByte(0),p.writeByte(0),p.writeByte(0),p.writeByte(0),p.writeByte(255),p.writeByte(255),p.writeByte(255),p.writeString(","),p.writeShort(0),p.writeShort(0),p.writeShort(d),p.writeShort(o),p.writeByte(0);const y=2,h=t(y);p.writeByte(y);let a=0;for(;h.length-a>255;)p.writeByte(255),p.writeBytes(h,a,255),a+=255;p.writeByte(h.length-a),p.writeBytes(h,a,h.length-a),p.writeByte(0),p.writeString(";")};const e=function(p){const y=p;let h=0,a=0;const _={};return _.write=function(P,D){if(P>>>D)throw"length over";for(;h+D>=8;)y.writeByte(255&(P<<h|a)),D-=8-h,P>>>=8-h,a=0,h=0;a=P<<h|a,h=h+D},_.flush=function(){h>0&&y.writeByte(a)},_},t=function(p){const y=1<<p,h=(1<<p)+1;let a=p+1;const _=c();for(let m=0;m<y;m+=1)_.add(String.fromCharCode(m));_.add(String.fromCharCode(y)),_.add(String.fromCharCode(h));const P=Y(),D=e(P);D.write(y,a);let E=0,I=String.fromCharCode(s[E]);for(E+=1;E<s.length;){const m=String.fromCharCode(s[E]);E+=1,_.contains(I+m)?I=I+m:(D.write(_.indexOf(I),a),_.size()<4095&&(_.size()==1<<a&&(a+=1),_.add(I+m)),I=m)}return D.write(_.indexOf(I),a),D.write(h,a),D.flush(),P.toByteArray()},c=function(){const p={};let y=0;const h={};return h.add=function(a){if(h.contains(a))throw"dup key:"+a;p[a]=y,y+=1},h.size=function(){return y},h.indexOf=function(a){return p[a]},h.contains=function(a){return typeof p[a]<"u"},h};return l},tt=function(w,x,d){const o=z(w,x);for(let t=0;t<x;t+=1)for(let c=0;c<w;c+=1)o.setPixel(c,t,d(c,t));const s=Y();o.write(s);const l=V(),e=s.toByteArray();for(let t=0;t<e.length;t+=1)l.writeByte(e[t]);return l.flush(),"data:image/gif;base64,"+l};return v})();
   </script>
   <script id="qr-label">
-    function personalLink(baseUrl, household) {
-      return baseUrl + '#invite=' + encodeURIComponent(household.token);
-    }
-
-    function labelQR(baseUrl, household, generic) {
+    const siteUrl = 'https://awoliver335.github.io/graduation-rsvp/';
+    function labelQR() {
       const qr = qrEncoder(0, 'M');
-      qr.addData(generic ? baseUrl : personalLink(baseUrl, household), 'Byte');
+      qr.addData(siteUrl, 'Byte');
       qr.make();
       return qr.createSvgTag({ cellSize: 1, margin: 4, scalable: true });
     }
@@ -212,144 +166,261 @@
   <script>
     'use strict';
     const byId = id => document.getElementById(id);
-    const { baseUrl, households } = JSON.parse(byId('print-data').value);
-    byId('print-data').remove();
-    byId('destination').textContent = baseUrl;
-    const selected = new Set();
-    let visible = households;
+    const host = JSON.parse(byId('host-data').value);
+    byId('host-data').remove();
 
-    function element(tag, className, content = '') {
+    function element(tag, text) {
       const node = document.createElement(tag);
-      node.className = className;
-      node.textContent = content;
+      if (text) node.textContent = text;
       return node;
     }
 
-    function genericMode() {
-      return document.querySelector('input[name="mode"]:checked').value === 'generic';
+    function action(label, handler) {
+      const button = element('button', label);
+      button.type = 'button';
+      button.addEventListener('click', handler);
+      return button;
     }
 
-    function labelFor(household) {
-      const ticket = element('article', 'ticket');
-      const image = element('div', 'qr');
-      image.setAttribute('role', 'img');
-      image.setAttribute('aria-label', genericMode() ? 'Site QR' : 'Personal QR');
-      // Only the bundled encoder's black and white SVG enters this sink.
-      image.innerHTML = labelQR(baseUrl, household, genericMode());
-      const details = element('div', 'details');
-      details.append(
-        element('p', 'edition', 'Austin Oliver · 2027'),
-        element('p', 'name', household.name),
-        element('p', 'instruction', 'Scan to RSVP for your household.'),
-        element('p', 'hint', genericMode() ? 'Enter your invitation code' : 'Backup invitation code'),
-        element('p', 'code', household.code),
-        element('p', 'site', baseUrl.replace(/^https:\/\//, ''))
-      );
-      ticket.append(image, details);
-      return ticket;
+    function randomCode() {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const bytes = crypto.getRandomValues(new Uint8Array(12));
+      return Array.from(bytes, byte => alphabet[byte & 31]).join('').match(/.{4}/g).join('-');
     }
 
-    function refresh() {
-      byId('sheet').replaceChildren();
-      byId('manual').hidden = true;
-      byId('source').value = '';
-      byId('feedback').textContent = '';
-      byId('count').textContent = selected.size + ' selected';
-      byId('print').disabled = byId('clear').disabled = selected.size === 0;
-      const n = visible.filter(household => selected.has(household)).length;
-      byId('all-text').textContent = 'Select all shown (' + visible.length + ')';
-      byId('all').disabled = !visible.length;
-      byId('all').checked = n > 0 && n === visible.length;
-      byId('all').indeterminate = n > 0 && n < visible.length;
-      byId('explain').textContent = genericMode()
-        ? 'Everyone scans the same site QR, then enters their printed code. Copy link still copies a personal link.'
-        : 'Each QR opens that household’s RSVP directly. The printed code works as a backup.';
-      byId('preview').hidden = !households.length;
-      if (households.length) {
-        byId('preview-caption').textContent = selected.size
-          ? 'Print preview · 1 of ' + selected.size
-          : 'Sample label · select households to print';
-        byId('sample').replaceChildren(labelFor(households.find(h => selected.has(h)) || households[0]));
-      }
+    function addCode(day, configured) {
+      const label = element('label', day + (configured ? ' · leave empty to keep' : ' · new code'));
+      const key = day.toLowerCase();
+      label.htmlFor = key;
+      const input = element('input');
+      input.id = key;
+      input.type = 'password';
+      input.autocomplete = 'new-password';
+      input.spellcheck = false;
+      input.maxLength = 96;
+      input.required = !configured;
+      const show = action('Show', () => {
+        input.type = input.type === 'password' ? 'text' : 'password';
+        show.textContent = input.type === 'password' ? 'Show' : 'Hide';
+        show.setAttribute('aria-label', show.textContent + ' ' + day + ' code');
+      });
+      show.setAttribute('aria-label', 'Show ' + day + ' code');
+      const generate = action('Generate', () => {
+        input.value = randomCode();
+        byId('confirm').checked = false;
+        input.focus();
+      });
+      generate.setAttribute('aria-label', 'Generate ' + day + ' code');
+      const row = element('div');
+      row.className = 'code';
+      row.append(input, show, generate);
+      byId('new-codes').append(label, row);
     }
 
-    async function copyLink(household) {
-      const link = personalLink(baseUrl, household);
-      byId('manual').hidden = true;
-      byId('source').value = '';
-      try {
-        await navigator.clipboard.writeText(link);
-        byId('feedback').textContent = 'Personal link copied for ' + household.name + '.';
-      } catch {
-        // Clipboard access may be blocked inside a Sheets dialog.
-        byId('feedback').textContent = 'Personal link for ' + household.name;
-        byId('manual').hidden = false;
-        byId('source').value = link;
-        byId('source').focus();
-        byId('source').select();
+    function codeChange() {
+      const friday = byId('friday').value;
+      const saturday = byId('saturday').value;
+      const compact = value => value.replace(/[\s\-\u2010-\u2015]+/g, '');
+      const normalize = value => compact(value).toUpperCase();
+      if (![friday, saturday].every(value => value === '' || /^[A-Za-z0-9]{6,32}$/.test(compact(value)))) {
+        return 'Use 6–32 letters or digits in each new code.';
       }
+      if (!friday && !saturday) return 'Enter at least one new code.';
+      if ([friday, saturday].some(value => ['FRIDAY', 'SATURDAY'].includes(normalize(value)))) {
+        return 'Choose codes other than the day names.';
+      }
+      if (normalize(friday) === normalize(saturday)) return 'Choose two distinct codes.';
+      return { action: 'codes', friday, saturday, revision: host.revision };
     }
 
-    function listHouseholds() {
-      const term = byId('search').value.trim().toLowerCase();
-      visible = households.filter(h => h.name.toLowerCase().includes(term));
-      const list = byId('roster');
-      list.replaceChildren();
-      if (!visible.length) {
-        list.textContent = households.length
-          ? 'No matches. Try a different name.'
-          : 'Add names and seats to Guest List, then choose Graduation → Prepare invitations.';
+    function addAnswer(answer) {
+      const labels = { ceremony: 'Ceremony', dinner: 'Dinner', party: 'Party' };
+      const box = element('fieldset');
+      box.className = 'event';
+      box.append(element('legend', labels[answer.id]));
+      const grid = element('div');
+      grid.className = 'grid';
+      const status = element('select');
+      const statusLabel = element('label', 'Reply');
+      for (const option of answer.status === 'Closed' ? ['Closed', 'Yes', 'No'] : ['Yes', 'No']) {
+        status.append(new Option(option === 'Closed' ? 'Closed without a reply' : option, option));
       }
-      for (const household of visible) {
-        const row = element('div', 'row');
-        const label = element('label', '');
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = selected.has(household);
-        box.addEventListener('change', () => {
-          if (box.checked) selected.add(household);
-          else selected.delete(household);
-          refresh();
-        });
-        const name = element('span', '', household.name);
-        name.append(element('small', '', household.code));
-        label.append(box, name);
-        const button = element('button', '', 'Copy link');
-        button.setAttribute('aria-label', 'Copy link for ' + household.name);
-        button.addEventListener('click', () => copyLink(household));
-        row.append(label, button);
-        list.append(row);
+      status.value = answer.status;
+      statusLabel.append(status);
+      const totalLabel = element('label', 'People including respondent');
+      const count = element('input');
+      count.type = 'number';
+      count.min = 1;
+      count.step = 1;
+      if (answer.id !== 'ceremony') count.max = 2;
+      count.value = answer.count || 1;
+      totalLabel.append(count);
+      const otherLabel = element('label', 'Companion’s full name');
+      const other = element('input');
+      other.minLength = 2;
+      other.maxLength = 120;
+      other.value = answer.companion || '';
+      otherLabel.append(other);
+      grid.append(statusLabel, totalLabel);
+      box.append(grid, otherLabel);
+      byId('answers').append(box);
+      function refresh() {
+        totalLabel.hidden = count.disabled = status.value !== 'Yes';
+        count.required = !count.disabled;
+        otherLabel.hidden = other.disabled = count.disabled || answer.id === 'ceremony' || count.valueAsNumber !== 2;
+        other.required = !other.disabled;
+        if (other.disabled) other.value = '';
+        if (count.disabled) count.value = 1;
       }
+      count.addEventListener('input', refresh);
+      status.addEventListener('change', refresh);
       refresh();
+      return () => ({
+        id: answer.id,
+        status: status.value,
+        count: status.value === 'Yes' ? count.valueAsNumber : 0,
+        companion: other.disabled ? '' : other.value.trim(),
+      });
     }
 
-    function preparePrint() {
-      const sheet = byId('sheet');
-      if (sheet.childElementCount) return;
-      const labels = households.filter(h => selected.has(h)).map(labelFor);
-      if (labels.length) sheet.replaceChildren(...labels);
-      else sheet.textContent = 'Select households before printing.';
+    function announce(text) {
+      byId('message').textContent = text;
+      byId('message').focus();
     }
 
-    byId('search').addEventListener('input', listHouseholds);
-    byId('all').addEventListener('change', event => {
-      for (const household of visible) {
-        if (event.target.checked) selected.add(household);
-        else selected.delete(household);
+    // Ignore late callbacks after a timeout. A check carries only the request
+    // identity, never a second copy of the codes or correction fields.
+    function call(payload, checking) {
+      return new Promise(resolve => {
+        const timeout = setTimeout(() => resolve(null), 20000);
+        function finish(value) {
+          clearTimeout(timeout);
+          resolve(value);
+        }
+        try {
+          const runner = google.script.run
+            .withFailureHandler(() => finish(null))
+            .withSuccessHandler(finish);
+          if (checking) runner.hostStatus(payload);
+          else runner.hostUpdate(payload);
+        } catch (_) { finish(null); }
+      });
+    }
+
+    let pending = null;
+    const verify = byId('verify');
+
+    function complete(result) {
+      if (!result || result.ok !== true || Object.keys(result).length !== 4 || result.requestId !== pending.requestId ||
+          result.revision !== pending.revision + 1 || typeof result.message !== 'string' || !result.message) return false;
+      pending = null;
+      byId('editor').remove();
+      byId('message').textContent = result.message;
+      byId('done').hidden = false;
+      byId('done').focus();
+      return true;
+    }
+
+    function restore(text) {
+      pending = null;
+      byId('fields').disabled = false;
+      announce(text);
+    }
+
+    function rejection(result) {
+      return result && result.ok === false && typeof result.message === 'string' && result.message &&
+        ['confirmation', 'validation', 'access', 'setup', 'busy', 'capacity', 'stale', 'unavailable'].includes(result.error);
+    }
+
+    async function checkSave() {
+      verify.hidden = true;
+      byId('message').textContent = 'Checking save status…';
+      const result = await call(pending, true);
+      if (complete(result)) return;
+      if (result && result.ok === false && result.error === 'uncommitted' && result.requestId === pending.requestId &&
+          Number.isSafeInteger(result.epoch) && result.epoch > pending.epoch) {
+        host.epoch = result.epoch;
+        return restore('No changes saved. You can try again.');
       }
-      listHouseholds();
+      if (rejection(result) && result.error === 'stale') return restore(result.message);
+      verify.hidden = false;
+      announce((rejection(result) ? result.message + ' ' : '') +
+        'Save status is still unknown. Check again before making another change.');
+    }
+    verify.addEventListener('click', () => {
+      if (pending && !verify.hidden) checkSave();
     });
-    byId('clear').addEventListener('click', () => { selected.clear(); listHouseholds(); });
-    document.querySelector('fieldset').addEventListener('change', refresh);
-    byId('print').addEventListener('click', () => {
-      if (selected.size) {
-        preparePrint();
-        window.print();
+
+    async function save(event) {
+      event.preventDefault();
+      const confirmed = byId('confirm').checked;
+      if (pending || byId('fields').disabled || !confirmed) return;
+      let payload, requestId;
+      try {
+        payload = collect();
+        if (typeof payload === 'string') return announce(payload);
+        requestId = crypto.randomUUID();
+      } catch (_) { return announce('A secure save could not start in this browser. No changes saved.'); }
+      const { action, revision } = payload;
+      const epoch = host.epoch;
+      pending = { action, revision, requestId, epoch };
+      if (action === 'correct') pending.id = payload.id;
+      Object.assign(payload, { confirmed, requestId, epoch });
+      byId('fields').disabled = true;
+      byId('message').textContent = 'Saving…';
+      const result = await call(payload, false);
+      if (complete(result)) return;
+      if (rejection(result)) return restore(result.message);
+      await checkSave();
+    }
+
+    let collect;
+    if (host.mode === 'print') {
+      byId('title').textContent = 'Print site QR';
+      byId('ticket').hidden = byId('print').hidden = false;
+      byId('site').textContent = siteUrl;
+      // Only the local QR encoder's fixed site SVG is inserted as markup.
+      byId('qr').innerHTML = labelQR();
+      byId('editor').remove();
+      byId('print-button').addEventListener('click', () => window.print());
+    } else if (host.mode === 'codes' || host.mode === 'correct') {
+      byId('ticket').remove();
+      byId('print').remove();
+      const codes = host.mode === 'codes';
+      byId('title').textContent = codes ? 'Manage invitation codes' : 'Correct selected RSVP';
+      byId('save').textContent = codes ? 'Save invitation codes' : 'Save correction';
+      byId('confirm-label').textContent = codes
+        ? 'I saved the new codes privately and want to activate them.'
+        : 'I verified this correction and want to update the selected RSVP.';
+      if (codes) {
+        byId('correct').remove();
+        const configured = yes => yes ? 'configured' : 'not configured';
+        const latest = host.revision ? 'Revision ' + host.revision + ' · ' + host.changedAt :
+          'No change recorded by this version yet.';
+        byId('code-status').textContent = 'Friday ' + configured(host.fridaySet) +
+          ' · Saturday ' + configured(host.saturdaySet) + '. ' + latest;
+        addCode('Friday', host.fridaySet);
+        addCode('Saturday', host.saturdaySet);
+        collect = codeChange;
+      } else {
+        byId('codes').remove();
+        const record = host.record;
+        byId('record-info').textContent = [host.test ? 'Test' : 'Live', record.group, record.name].join(' · ');
+        for (const field of ['name', 'email', 'note']) byId(field).value = record[field];
+        const readers = record.answers.map(addAnswer);
+        collect = () => ({
+          action: 'correct', id: record.id, group: record.group, revision: record.revision,
+          name: byId('name').value.trim(), email: byId('email').value.trim(),
+          note: byId('note').value, answers: readers.map(read => read()),
+        });
       }
-    });
-    window.addEventListener('beforeprint', preparePrint);
-    window.addEventListener('afterprint', () => byId('sheet').replaceChildren());
-    listHouseholds();
+      byId(host.mode).hidden = byId('editor').hidden = false;
+      byId('editor').addEventListener('input', event => {
+        if (event.target.id !== 'confirm') byId('confirm').checked = false;
+      });
+      byId('editor').addEventListener('submit', save);
+      byId('done').addEventListener('click', () => google.script.host.close());
+    }
   </script>
 </body>
 </html>

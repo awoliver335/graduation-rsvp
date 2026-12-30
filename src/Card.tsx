@@ -3,8 +3,8 @@ import { FlagTriangleRight, GraduationCap, RefreshCw } from 'lucide-react'
 
 // To use a portrait, add it to public/ and change these two fields.
 const artwork = {
-  file: 'coliseum.svg',
-  description: 'A graduation cap above the Coliseum’s arches at sunset, framed by Los Angeles palms.',
+  file: 'mortarboard.svg',
+  description: 'A mortarboard in flight above a playbook drawn in gold.',
 }
 const scoutingReport = [
   ['Draft class', '2027'],
@@ -18,7 +18,7 @@ export function Card() {
   const [flipped, setFlipped] = useState(false)
   return <div className="collectible">
     <div className="tilt">
-      <div className={'card' + (flipped ? ' is-flipped' : '')} id="collectible">
+      <div className="card" id="collectible">
         <div className="face front" aria-hidden={flipped}>
           <div className="field">
             <img className="scene" src={path + artwork.file} alt={artwork.description} />
