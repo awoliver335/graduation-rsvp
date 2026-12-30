@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef } from 'react'
 import { App, type AppProps } from './App'
+import { Rider } from './Rider'
 import { Card } from './Card'
 import { presentTorch } from './torch'
 import './stadium.css'
@@ -47,45 +48,41 @@ const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: bool
           <path className="ember" opacity="0" key={i} fill={i % 3 ? '#ffc11f' : '#ec7110'} d="M0-3L1.7 0L0 3L-1.7 0Z"/>)}
       </g>
     </svg>
-  </div>
-})
-
-const armBoundary = 'M145 0H298L294 185L338 244L322 255L294 278L279 293L205 207H145Z'
-
-const Rider = memo(function Rider() {
-  return <div className="rider" aria-hidden="true">
-    <svg viewBox="0 0 887 887" focusable="false">
+    <Rider/>
+    <svg className="flight" focusable="false">
       <defs>
-        <image id="mounted-art" href={base + 'mounted-trojan-01.png'} width="887" height="887"/>
-        {/* Cut at the gold bracer. The remaining contour passes through transparent pixels. */}
-        <clipPath id="fixed-paper">
-          <path clipRule="evenodd" d={'M0 0H887V887H0Z' + armBoundary}/>
-        </clipPath>
-        <clipPath id="sword-arm"><path d={armBoundary}/></clipPath>
-        <radialGradient id="blade-shine">
-          <stop stopColor="#fff"/><stop offset=".48" stopColor="#ffdb31" stopOpacity=".7"/>
-          <stop offset="1" stopColor="#ffc200" stopOpacity="0"/>
+        <radialGradient id="ember-halo">
+          <stop stopColor="#fff3a4"/><stop offset=".38" stopColor="#ffac16" stopOpacity=".65"/>
+          <stop offset="1" stopColor="#ff8000" stopOpacity="0"/>
         </radialGradient>
-        <path id="star" d="M0-24Q3-5 22 0Q4 3 0 24Q-4 4-22 0Q-3-4 0-24Z"/>
       </defs>
-      <use href="#mounted-art" clipPath="url(#fixed-paper)"/>
-      <path data-fx="elbow" opacity="0" d="M286 268Q307 249 320 251L329 264L304 288Z" fill="#6e1720"/>
-      <g data-fx="salute">
-        <use href="#mounted-art" clipPath="url(#sword-arm)"/>
-        <path data-fx="edge" opacity="0" d="M189 11L207 87L241 178L253 174Z" fill="#fff396"/>
-        <g data-fx="glint" transform="scale(0)">
-          <circle r="97" fill="url(#blade-shine)"/>
-          <use href="#star" transform="scale(2.2)" fill="#fffbe6" stroke="#ffbf13" strokeWidth="2"/>
+      <g data-fx="trail" opacity="0">
+        {Array.from({length: 5}, (_, i) => <path className="spark" key={i}
+          fill={i % 2 ? '#ffb400' : '#fff99b'} stroke="#ef6500" strokeWidth=".6" d="M-4 0L0-2L3 0L0 2Z"/>)}
+        <g data-fx="comet">
+          <circle r="32" fill="url(#ember-halo)"/>
+          <path fill="#b63708" d="M9 0C9 11-7 12-17 5L-12 4Q-25 4-33-6Q-20-2-13-6Q8-14 9 0Z"/>
+          <path fill="#ff7710" d="M8 0C8 9-7 10-15 3L-8 3Q-21 2-27-4Q-19-2-10-6Q6-11 8 0Z"/>
+          <path fill="#ffd425" d="M6 0Q6 9-7 5L-3 3Q-10 4-18-2C-6 1-1-11 6 0Z"/>
+          <path fill="#fffcd0" d="M5 0Q4 6-9 1Q-5 1-2-2Q4-6 5 0Z"/>
         </g>
       </g>
-      <g fill="#efaa05"><use href="#star" x="66" y="155"/><use href="#star" x="855" y="100"/></g>
     </svg>
   </div>
 })
 
-// Only Pages imports the two full-size PNGs. The bound Google form stays standalone.
+// Both layouts share one timer and one RSVP app. Move the mounted timer before
+// paint only on the illustrated site. Google keeps its original standalone view.
 export function PaperSunset(props: AppProps) {
+  useLayoutEffect(() => {
+    const header = document.querySelector('.masthead')!
+    const timer = document.querySelector('.message .countdown')!
+    const parent = timer.parentNode!
+    const next = timer.nextSibling
+    header.appendChild(timer)
+    return () => { parent.insertBefore(timer, next) }
+  }, [])
   return <App {...props} Banner={Coliseum}>
-    <div className="keepsakes"><Rider/><Card/></div>
+    <div className="keepsakes"><Card/></div>
   </App>
 }

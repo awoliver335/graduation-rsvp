@@ -1,79 +1,170 @@
-// Both pieces use their original PNG coordinates. Only the clipped arm moves.
-// One clock drives the salute and ignition so no timer can authorize a guest.
-const catchTime = 460
-const end = 1480
-const smooth = (t: number, from: number, to: number) => {
-  const x = Math.min(1, Math.max(0, (t - from) / (to - from)))
-  return x * x * (3 - 2 * x)
+// The articulated arm uses source pixels. Flight uses the panorama overlay's
+// CSS pixels, so it follows the cropped tower and the independently scaled rider.
+const release = 500
+const impact = 1050
+const end = 1500
+const smooth = (time: number, from: number, to: number) => {
+  const t = Math.min(1, Math.max(0, (time - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
+
+function throwPath(overlay: SVGSVGElement, tip: SVGGraphicsElement, burner: SVGGraphicsElement) {
+  const inverse = overlay.getScreenCTM()!.inverse()
+  function origin(el: SVGGraphicsElement) {
+    const matrix = inverse.multiply(el.getScreenCTM()!)
+    return new DOMPoint(matrix.e, matrix.f)
+  }
+  const from = origin(tip)
+  const to = origin(burner)
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  if (!(dx < 0 && dy < 0)) throw Error('Scene is not measurable')
+  // A shallow leftward launch, a high arc, then a steep descent into the rim.
+  // The control point above the rim is limited by the free centre of the masthead.
+  const lift = Math.min(48, -dx * .28, from.y * .68)
+  // The sword is 16 degrees past vertical when the elbow straightens.
+  // Launch perpendicular to the blade, along the wrist's tangential velocity.
+  const a = { x: from.x + dx * .37, y: from.y + dx * .106 }
+  const b = { x: to.x - dx * .14, y: to.y - lift }
+  return (t: number) => {
+    const u = 1 - t
+    const x = u**3 * from.x + 3*u*u*t * a.x + 3*u*t*t * b.x + t**3 * to.x
+    const y = u**3 * from.y + 3*u*u*t * a.y + 3*u*t*t * b.y + t**3 * to.y
+    const vx = u*u*(a.x-from.x) + 2*u*t*(b.x-a.x) + t*t*(to.x-b.x)
+    const vy = u*u*(a.y-from.y) + 2*u*t*(b.y-a.y) + t*t*(to.y-b.y)
+    return `translate(${x} ${y}) rotate(${Math.atan2(vy, vx) * 180 / Math.PI})`
+  }
 }
 
 export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking: boolean) {
-  const section = banner.closest('main')!
-  const part = (name: string) => section.querySelector<SVGElement>('[data-fx="' + name + '"]')!
-  const arm = part('salute'), glint = part('glint'), edge = part('edge'), elbow = part('elbow')
-  const flame = part('fire'), heart = part('heart'), glow = part('glow'), stone = part('stone')
-  const sparks = [...banner.querySelectorAll<SVGElement>('.ember')]
+  const scene = banner.parentElement!
+  const overlay = scene.querySelector<SVGSVGElement>('.flight')!
+  const part = (name: string) => scene.querySelector<SVGGraphicsElement>('[data-fx="' + name + '"]')!
+  const shoulder = part('shoulder'), elbow = part('elbow'), wrist = part('wrist')
+  const tip = part('tip'), charge = part('charge'), edge = part('edge')
+  const trail = part('trail'), comet = part('comet')
+  const burner = banner.querySelector<SVGGElement>('#burner')!
+  const fire = part('fire'), heart = part('heart'), glow = part('glow'), stone = part('stone')
+  const sparks = [...overlay.querySelectorAll('.spark')]
+  const embers = [...banner.querySelectorAll('.ember')]
+  const transform = (el: Element, value: string) => el.setAttribute('transform', value)
+  const opacity = (el: Element, n: number) => el.setAttribute('opacity', String(n))
+  let path: ReturnType<typeof throwPath> | undefined
 
-  function draw(t: number) {
-    const lit = unlocked && t >= catchTime
-    const phase = !unlocked ? (checking ? 'checking' : 'idle')
-      : !lit ? 'salute' : t < end ? 'ignition' : 'settled'
-    if (banner.dataset.phase !== phase) banner.dataset.phase = phase
-    if (banner.dataset.lit !== String(lit)) banner.dataset.lit = String(lit)
+  function pose(time: number) {
+    // Rotate the far arm first, delay the wrist, and let the hand keep moving
+    // after release. Express absolute poses as nested local joint rotations.
+    const draw = smooth(time, 0, 250)
+    const back = smooth(time, 760, 1260)
+    const upper = 18*draw - 27*smooth(time, 250, 500) + 9*back
+    const forearm = 22*draw - 25*smooth(time, 275, 510) + 3*back
+    const sword = 68*draw - 88*smooth(time, 335, 740) + 20*back
+    const s = `rotate(${upper} 362 315)`
+    const e = `rotate(${forearm - upper} 307 266)`
+    transform(shoulder, s)
+    transform(elbow, e)
+    transform(wrist, `${s} ${e} rotate(${sword - forearm} 266 218)`)
+    const heat = smooth(time, 15, 320)
+    opacity(edge, heat * (1 - smooth(time, release, 705)))
+    opacity(charge, time < release ? heat : 0)
+    transform(charge, `scale(${heat})`)
+  }
 
-    const reach = smooth(t, 0, 415) - smooth(t, 615, 1250)
-    const flash = smooth(t, 175, 410) - smooth(t, 465, 750)
-    arm.setAttribute('transform', 'rotate(' + 12 * reach + ' 308 266)')
-    elbow.setAttribute('opacity', String(Math.min(1, 6 * reach)))
-    edge.setAttribute('opacity', String(.92 * flash))
-    glint.setAttribute('transform', 'translate(189 11) scale(' + flash + ')')
-    const rise = smooth(t, catchTime, 805)
-    const crest = smooth(t, 555, 800) - smooth(t, 800, 1220)
-    flame.setAttribute('opacity', lit ? '1' : '0')
-    flame.setAttribute('transform', 'scale(' + (rise + .07 * crest) + ' ' + (rise + .17 * crest) + ')')
-    heart.setAttribute('transform', 'scale(1 ' + (.8 + .2 * smooth(t, 685, 1060)) + ')')
-    glow.setAttribute('opacity', String(rise * .64 + crest * .35))
-    stone.setAttribute('opacity', String(.46 * smooth(t, 550, 1090) + .36 * crest))
+  function flight(time: number) {
+    if (!path) {
+      // A frame may skip the release instant. Sample that precise pose once,
+      // before drawing the follow-through, even on a slow or throttled device.
+      pose(release)
+      path = throwPath(overlay, tip, burner)
+    }
+    const position = path
+    const t = (time - release) / (impact - release)
+    const size = Math.min(1, .46 + .54 * smooth(t, 0, .17)) * (1 - .72 * smooth(t, .86, 1))
+    const scale = Math.min(1, Math.max(.61, overlay.clientWidth / 1000))
+    opacity(trail, 1)
+    transform(comet, position(t) + ` scale(${size * scale})`)
     sparks.forEach((spark, i) => {
-      const flight = smooth(t, 615 + i * 53, 1120 + i * 57)
-      const x = (i % 2 ? 1 : -1) * (7 + flight * (14 + i * 2))
-      spark.setAttribute('transform', 'translate(' + x + ' ' + (-6 - flight * (40 + 6 * (i % 3))) + ')')
-      spark.setAttribute('opacity', String(4 * flight * (1 - flight)))
+      const lag = .04 + .035 * i
+      const side = (i % 2 ? 1 : -1) * (4 + i * 1.8)
+      transform(spark, position(Math.max(0, t-lag)) + ` scale(${scale}) translate(0 ${side})`)
+      opacity(spark, smooth(t, lag, lag + .09) * (1 - smooth(t, .65, .98)) * (1 - .13*i))
     })
   }
 
+  function light(time: number) {
+    const lit = time >= impact
+    const rise = smooth(time, impact, 1220)
+    const flare = rise - smooth(time, 1220, end)
+    if (banner.dataset.lit !== String(lit)) banner.dataset.lit = String(lit)
+    opacity(fire, lit ? 1 : 0)
+    transform(fire, `scale(${rise + .15 * flare} ${rise + .19 * flare})`)
+    transform(heart, `scale(1 ${.8 + .2 * smooth(time, impact, 1320)})`)
+    opacity(glow, lit ? .64 + .35 * flare : 0)
+    opacity(stone, .46 * rise + .36 * flare)
+    embers.forEach((spark, i) => {
+      const t = smooth(time, impact + 22*i, 1370 + 23*i)
+      const x = (i % 2 ? 1 : -1) * (7 + t * (14 + i * 2))
+      transform(spark, `translate(${x} ${-6 - t * (40 + 6 * (i % 3))})`)
+      opacity(spark, 4*t*(1-t))
+    })
+  }
+
+  function draw(time: number) {
+    const phase = !unlocked ? (checking ? 'checking' : 'idle')
+      : time < 250 ? 'windup' : time < release ? 'swing'
+      : time < impact ? 'flight' : time < end ? 'ignition' : 'settled'
+    if (banner.dataset.phase !== phase) banner.dataset.phase = phase
+    if (phase === 'flight') flight(time)
+    else opacity(trail, 0)
+    pose(time)
+    light(time)
+  }
+
   const preference = matchMedia('(prefers-reduced-motion: reduce)')
-  if (!unlocked || document.hidden || preference.matches) {
+  if (!unlocked || document.hidden || preference.matches || scene.querySelector('[hidden]')) {
     draw(unlocked ? end : 0)
     return
   }
 
   let frame = 0
+  let stopped = false
   const start = performance.now()
   const observer = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting) settle()
   })
   function cleanup() {
+    stopped = true
     cancelAnimationFrame(frame)
     observer.disconnect()
     document.removeEventListener('visibilitychange', settle)
     preference.removeEventListener('change', settle)
+    window.removeEventListener('resize', resize)
   }
   function settle() {
+    if (stopped) return
     cleanup()
     draw(end)
   }
-  function tick(now: number) {
-    const elapsed = now - start
-    if (elapsed >= end) return settle()
-    draw(elapsed)
-    frame = requestAnimationFrame(tick)
+  function resize() {
+    if (path) settle()
   }
-  // Leaving the scene finishes it. Coming back never restarts it.
+  function tick(now: number) {
+    if (stopped) return
+    const elapsed = Math.max(0, now - start)
+    if (elapsed >= end) return settle()
+    try {
+      draw(elapsed)
+      frame = requestAnimationFrame(tick)
+    } catch {
+      // A lost SVG coordinate system must never block an authorized form.
+      settle()
+    }
+  }
   draw(0)
-  observer.observe(banner.parentElement!)
+  observer.observe(scene)
   document.addEventListener('visibilitychange', settle)
   preference.addEventListener('change', settle)
+  window.addEventListener('resize', resize)
   frame = requestAnimationFrame(tick)
   return cleanup
 }

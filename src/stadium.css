@@ -18,29 +18,181 @@
 }
 .sunset-crop img { width: max(100cqw, var(--height) * 1672 / 312) }
 .landscape { width: max(100cqw * 480 / 1672, var(--height) * 480 / 312); overflow: visible }
-.panorama:has([hidden]) .landscape { display: none }
+.panorama:has(.sunset-crop img[hidden]) .landscape,
+.panorama:has([hidden]) .flight { display: none }
 
-.keepsakes {
-  grid-area: art;
-  display: grid;
-  grid-template-columns: 43.2% 50.8%;
-  justify-content: space-between;
-  align-items: end;
-  align-self: start;
-  padding-top: 4%;
+
+/* Match the old .hero × .keepsakes sizing even though the rider now stands
+   on the seam. The panel and the rider share a centred alignment rule. */
+main:has(.panorama) {
+  container-type: inline-size;
+  --inner: min(88cqw, 1120px);
+  --horse: calc(var(--inner) * .48 * .432);
+  --card: calc(var(--inner) * .48 * .508);
+  --gap: clamp(16px, 1.25cqw, 20px);
+  --gate: min(592px, 100cqw - (var(--horse) + var(--gap) + 6px) * 2);
 }
-.rider { position: relative; aspect-ratio: 1; margin-bottom: 19%; pointer-events: none }
+.panorama + .entry { width: var(--gate) }
+.rider {
+  pointer-events: none;
+  position: absolute;
+  left: calc(50% + var(--gate)/2 + var(--gap));
+  top: calc(100% + 1.5px);
+  transform: translateY(-55%);
+  width: var(--horse);
+  aspect-ratio: 1;
+}
 .rider::before {
   content: '';
   position: absolute;
   inset: 94% -2% -2%;
-  background: radial-gradient(ellipse closest-side, #7241213b, transparent);
+  background: radial-gradient(ellipse closest-side, #7241214a, transparent);
 }
-.rider svg { position: relative; display: block; width: 100%; overflow: visible; filter: drop-shadow(0 2px 2px #4a201522) }
+.rider svg {
+  position: relative; display: block; width: 100%; overflow: visible;
+  filter: drop-shadow(0 -1px .65px #ffedc4c4) drop-shadow(0 2px 2px #4a20154d);
+}
+.flight {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Keep a centred lane above the burner completely free of type. */
+.masthead .countdown {
+  flex: none;
+  min-height: 44px;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 15px;
+  margin: 0;
+  padding: 0;
+  width: auto;
+  border: 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.masthead .countdown h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+.masthead .count-label { display: contents }
+.masthead .count-label > svg { display: none }
+.masthead time { font-size: .86rem; font-weight: 760; line-height: 1.45 }
+.masthead .count-label button {
+  grid-column: 2;
+  grid-row: 1/3;
+  font-size: .78rem;
+  color: var(--soft);
+}
+.masthead .count-values {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 1px 0 0;
+  grid-column: 1;
+}
+.masthead .count-values > div { display: flex; gap: 2px; align-items: baseline; border: 0 }
+.masthead .count-values b { font-size: 1.24rem; color: var(--red); line-height: 1.14 }
+.masthead .count-values b i { width: .54em }
+.masthead .count-values span {
+  font-size: 0; margin: 0; text-transform: lowercase; letter-spacing: 0; font-weight: 800;
+}
+.masthead .count-values span::first-letter { font-size: .8rem }
+.masthead .countdown strong { font-size: .88rem }
+.masthead:has(.countdown) .edition {
+  gap: 14px;
+  margin-right: 6px;
+  border-right: 1px solid var(--line);
+  padding-right: 20px;
+  min-height: 32px;
+}
+.masthead:has([aria-pressed=true]) .edition {
+  gap: 8px;
+  padding-right: 12px;
+  margin-right: 0;
+}
+.hero:has(.keepsakes) {
+  grid-template-areas: ". art" "title art" "note art" ". art";
+  grid-template-rows: 1fr auto auto 1fr;
+  grid-template-columns: 51.25% 36%;
+  justify-content: space-around;
+  padding-block: clamp(36px, 4cqw, 64px) clamp(30px, 3cqw, 54px);
+}
+.keepsakes { grid-area: art; justify-self: center; width: var(--card) }
+.keepsakes + .message { margin-block: clamp(20px, 4.5cqw, 30px) 22px }
+.keepsakes + .message .letter {
+  padding-top: clamp(16px, 3.6cqw, 22px);
+  border-top: 1px dashed var(--line);
+}
+@media (max-width: 1250px) {
+  .masthead:has(.countdown) .edition { display: none }
+  .masthead .countdown { margin-left: auto }
+}
+@media (max-width: 1110px) {
+  main:has(.panorama) { --inner: 92cqw }
+}
+@media (max-width: 940px) {
+  .panorama + .entry { padding-inline: 14px }
+  .panorama + .entry .entry-row { gap: 9px; padding-left: 0 }
+  .panorama + .entry .primary { min-width: 116px; padding-inline: 15px; gap: 10px; font-size: 1rem }
+  .panorama + .entry .unlocked strong { font-size: 1rem }
+  .masthead:has(.countdown) { gap: 9px }
+  .masthead:has(.countdown) > span { font-size: .71rem; letter-spacing: .045em }
+  .masthead .countdown { column-gap: 11px }
+  .masthead .count-label button { font-size: .75rem }
+}
 @media (max-width: 740px) {
   .panorama { --height: clamp(111px, 32.5vw, 164px) }
-  .keepsakes { width: min(97%, 422px); justify-self: center; grid-template-columns: 42% 52%; padding: 0; margin: 1.9rem 0 0 }
-  .rider { margin-bottom: 24% }
+  main:has(.panorama) {
+    --pair: min(422px, min(89cqw, 500px) * .97);
+    --horse: calc(var(--pair) * .42);
+    --card: calc(var(--pair) * .52);
+    --gate: min(92cqw, 592px);
+  }
+  .rider { left: calc(50% + var(--gate)/2 - var(--horse)) }
+  .panorama + .entry { margin-top: calc(var(--horse) * .45 + 9px) }
+  .masthead:has(.countdown) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto auto;
+    padding: 7px 0 clamp(22px, 6.35vw, 34px);
+    column-gap: 10px;
+    row-gap: 6px;
+  }
+  .masthead:has(.countdown) .edition { display: flex; font-size: 0; padding: 0; margin: 0; border: none; gap: 0 }
+  .masthead:has(.countdown) .monogram { height: 30px; width: 34px }
+  .masthead .countdown { grid-column: 1/-1; justify-content: center; margin: 0; column-gap: 22px }
+  .masthead time { font-size: .84rem }
+  .masthead .count-values b { font-size: 1.15rem }
+  .hero:has(.keepsakes) {
+    grid-template-areas: "title title" "note art";
+    grid-template-columns: 45% 52%;
+    grid-template-rows: auto auto;
+    padding-block: 28px;
+    row-gap: 26px;
+    justify-content: space-between;
+  }
+  .keepsakes + .message { margin-block: 0; align-self: center; padding-bottom: 22px }
+  .keepsakes + .message .letter { font-size: 1rem; line-height: 1.45; text-wrap: pretty }
+  .keepsakes + .message .signature { font-size: 1.65rem; line-height: 1.1; margin-top: 13px }
+  .signature span { display: block }
+}
+@media (max-width: 565px) {
+  main:has(.panorama) { --gate: calc(100cqw - 28px); --pair: min(422px, (100cqw - 44px) * .97) }
+  .panorama + .entry { padding-inline: 12px }
+  .panorama + .entry .primary { min-width: 0; padding: 0 13px; gap: 7px }
+  .panorama + .entry .unlocked .primary { font-size: .94rem }
+  .masthead:has(.countdown) > span { font-size: clamp(.63rem, 2.9vw, .8rem) }
+}
+@media (max-width: 385px) {
+  .panorama + .entry .unlocked strong svg { display: none }
+  .masthead:has(.countdown) .edition { display: none }
+  .masthead .countdown { column-gap: 11px }
+  .masthead time { font-size: .795rem }
+  .panorama + .entry .primary { padding-inline: 8px; gap: 5px }
+  .keepsakes + .message .letter { font-size: .95rem }
 }
 @media (max-height: 500px) {
   .panorama { --height: max(105px, 17.36vw) }

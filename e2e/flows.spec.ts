@@ -73,6 +73,10 @@ async function unlock(page: Page, code: string) {
   await codeBox(page).fill(code)
   await button(page, 'RSVP').click()
   await expect(page.getByRole('heading', { name: 'Your RSVP' })).toBeVisible()
+  const next = button(page, 'View RSVP')
+  await expect(next).toBeFocused()
+  await next.click()
+  await expect(page.locator('#guest-name')).toBeFocused()
 }
 async function identify(page: Page, email = contact) {
   await page.getByLabel('Full name', { exact: true }).fill('Sample Person')

@@ -13,8 +13,8 @@ const dir = 'docs/screenshots/'
 mkdirSync(dir, { recursive: true })
 try {
   const root = 'http://127.0.0.1:5196/graduation-rsvp/'
-  async function open(width,height) {
-    const page = await browser.newPage({ viewport: {width,height}, hasTouch: width < 800 })
+  async function open(width,height,deviceScaleFactor = 1) {
+    const page = await browser.newPage({ viewport: {width,height}, deviceScaleFactor, hasTouch: width < 800 })
     await page.route('https://**/*', route => route.abort())
     page.on('pageerror', err => console.error(err))
     await page.clock.install({time:new Date('2027-01-14T11:29:20Z')})
@@ -44,33 +44,51 @@ try {
     window.scrollTo({top:0,behavior:'instant'})
   })
 
-  async function record(width, height, suffix) {
-    const page = await open(width,height)
+  async function closeUp(page) {
+    // Include the entire masthead and the panel to show the flame's clearance.
+    // Keep this framing fixed through the shot, including the moving sword.
+    return page.locator('.masthead > *, .rider, .entry').evaluateAll(nodes => {
+      const boxes = nodes.map(el => el.getBoundingClientRect()).filter(box => box.width)
+      const left = Math.max(0, Math.floor(Math.min(...boxes.map(box => box.left))) - 16)
+      const right = Math.min(innerWidth, Math.ceil(Math.max(...boxes.map(box => box.right))) + 16)
+      const bottom = Math.ceil(Math.max(...boxes.map(box => box.bottom))) + 16
+      return {x:left, y:0, width:right-left, height:bottom}
+    })
+  }
+
+  async function record(width, height, suffix, slow) {
+    const page = await open(width,height,slow ? 2 : 1)
+    const clip = slow ? await closeUp(page) : undefined
+    const output = 'docs/previews/torch' + suffix + (slow ? '-slow' : '') + '.mp4'
     mkdirSync('docs/previews', {recursive:true})
     const encoder = spawn(process.env.FFMPEG_PATH || 'ffmpeg', [
       '-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate','25','-vcodec','png','-i','-',
       // The approved desktop viewport has an odd height. Pad one ivory row for 4:2:0.
       '-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:color=0xfff8e9',
-      '-an','-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-movflags','+faststart','docs/previews/torch'+suffix+'.mp4',
+      '-an','-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-movflags','+faststart',output,
     ], {stdio:['pipe','inherit','inherit'], windowsHide:true})
     const done = once(encoder,'close')
-    const phases = new Set()
+    const phases = []
+    // Both recordings play at 25 fps. Sampling every 16ms in the close-up
+    // gives 2.5x slow motion without changing the live animation or duplicating frames.
+    const step = slow ? 16 : 40
+    const start = slow ? 8 : 14
     try {
-      // Record the actual app at 25 fps, including a guest choosing View RSVP.
-      for (let frame=0; frame<108; frame++) {
-        if (frame === 14) await unlock(page)
-        if (frame === 80) await linkToForm(page)
-        await page.clock.runFor(40)
-        if (frame === 20) await page.locator('#rsvp').waitFor({state:'attached'})
-        phases.add(await page.locator('.landscape').getAttribute('data-phase'))
-        if (frame === 80 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
+      for (let frame=0; frame<(slow ? 136 : 108); frame++) {
+        if (frame === start) await unlock(page)
+        if (!slow && frame === 80) await linkToForm(page)
+        await page.clock.runFor(step)
+        if (frame === start + Math.ceil(280 / step) - 1) await page.locator('#rsvp').waitFor({state:'attached'})
+        const phase = await page.locator('.landscape').getAttribute('data-phase')
+        if (phase !== phases.at(-1)) phases.push(phase)
+        if (!slow && frame === 80 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
           throw new Error('The first field should be focused')
-        const png = await page.screenshot()
+        const png = await page.screenshot({clip})
         if (!encoder.stdin.write(png)) await once(encoder.stdin,'drain')
       }
     } finally { encoder.stdin.end() }
-    if ((await done)[0] !== 0 || [...phases].join() !== 'idle,checking,salute,ignition,settled')
-      throw new Error('Incomplete Paper Sunset recording')
+    if ((await done)[0] !== 0 || phases.join() !== 'idle,checking,windup,swing,flight,ignition,settled')
+      throw new Error('Incomplete recording ' + output + ' (' + phases.join() + ')')
     await page.close()
   }
 
@@ -100,14 +118,23 @@ try {
     await goTop(page)
     await shot('invalid')
     await unlock(page)
-    await page.clock.runFor(325)
+    await page.clock.runFor(280)
     await page.locator('#rsvp').waitFor({state:'attached'})
-    await page.clock.runFor(400)
-    await shot('salute')
-    await page.clock.runFor(1200)
-    await page.waitForSelector('[data-phase=settled]')
-    await goTop(page)
-    await shot('lit')
+    let elapsed = 0
+    for (const [at, name, phase] of [
+      [235, 'windup', 'windup'],
+      [520, 'release', 'flight'],
+      [780, 'flight', 'flight'],
+      [1110, 'contact', 'ignition'],
+      [1590, 'lit', 'settled'],
+    ]) {
+      await page.clock.runFor(at - elapsed)
+      elapsed = at
+      if (await page.locator('.landscape').getAttribute('data-phase') !== phase)
+        throw new Error('Unexpected animation phase at ' + name)
+      if (name === 'lit') await goTop(page)
+      await shot(name)
+    }
     await linkToForm(page)
     await page.locator('#guest-name').fill('Alex Example')
     await page.locator('#guest-email').fill('alex@example.org')
@@ -127,24 +154,17 @@ try {
   }
 
   if (process.argv.includes('--video')) {
-    for (const [index,size] of shots) await record(...size, index ? '-mobile' : '')
+    for (const slow of [false,true]) {
+      for (const [index,size] of shots) await record(...size, index ? '-mobile' : '', slow)
+    }
   } else {
     for (const [index,size] of shots) await cases(...size,index ? '-mobile' : '')
-    for (const [width,height,name] of [[360,780,'small'],[768,1024,'tablet']]) {
+    for (const [width,height,name] of [[320,568,'compact'],[360,780,'small'],[768,1024,'tablet'],[1024,768,'laptop']]) {
       const page = await open(width,height)
       await page.screenshot({path:dir+name+'.png',fullPage:true})
       await page.close()
     }
-    const social = await open(1200,630)
-    await social.addStyleTag({content:`
-      .entry, .flip, footer, .countdown, .letter {display:none}
-      .hero {width:1040px; padding:30px 0 0; grid-template-columns:57% 40%}
-      .keepsakes {padding:0}
-      .rider {margin-bottom:0}
-      .signature {margin-top:22px}
-      .panorama {--height:224px}
-    `})
-    await social.screenshot({path:'public/preview.png'})
+    // The share poster in public/preview.png is independent of these UI captures.
   }
 } finally {
   await browser.close()

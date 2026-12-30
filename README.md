@@ -11,7 +11,9 @@ Counts include the respondent and children. Dinner and party require a companion
 
 ## Review Paper Sunset
 
-Compare the [desktop](docs/screenshots/desktop.png), [phone](docs/screenshots/mobile.png), [small phone](docs/screenshots/small.png) and [tablet](docs/screenshots/tablet.png) layouts. Watch the sword salute and burner lighting on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). Check the [card reverse](docs/screenshots/reverse.png), [invalid code](docs/screenshots/invalid.png), [form](docs/screenshots/rsvp.png) and [saved reply](docs/screenshots/receipt.png).
+Compare the [desktop](docs/screenshots/desktop.png), [laptop](docs/screenshots/laptop.png), [tablet](docs/screenshots/tablet.png), [phone](docs/screenshots/mobile.png) and [small phone](docs/screenshots/compact.png) layouts. Check the [card reverse](docs/screenshots/reverse.png), [invalid code](docs/screenshots/invalid.png), [form](docs/screenshots/rsvp.png) and [saved reply](docs/screenshots/receipt.png).
+
+Watch the sword throw and torch lighting on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). The slow-motion [desktop](docs/previews/torch-slow.mp4) and [phone](docs/previews/torch-mobile-slow.mp4) clips show the ember leaving the moving sword tip and reaching the burner. Only a successful invitation lookup starts the animation. Guests who prefer reduced motion see the lit torch immediately.
 
 ## Run locally
 

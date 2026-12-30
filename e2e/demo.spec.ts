@@ -11,7 +11,13 @@ const party = (page: Page) => page.getByRole('article', { name: /party/i })
 const saved = (page: Page) => page.getByRole('heading', { name: 'RSVP saved' })
 
 async function respond(page: Page) {
-  await page.getByLabel('Full name', { exact: true }).fill('Sample Person')
+  // Follow the guest's focus handoff before typing into a newly mounted form.
+  const next = button(page, 'View RSVP')
+  await expect(next).toBeFocused()
+  await next.click()
+  const name = page.getByLabel('Full name', { exact: true })
+  await expect(name).toBeFocused()
+  await name.fill('Sample Person')
   await page.getByLabel('Email address').fill('sample@example.com')
   await party(page).getByRole('radio', { name: 'Count me in' }).check()
   await button(page, 'Save RSVP').click()

@@ -14,7 +14,7 @@ async function freeze(page: Page) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-test('only a verified lookup starts the salute and lights the burner once per invitation', async ({page}) => {
+test('only a verified lookup starts the throw and lights the burner once per invitation', async ({page}) => {
   let requests = 0
   let resume!: () => void
   const gate = new Promise<void>(resolve => { resume = resolve })
@@ -28,7 +28,7 @@ test('only a verified lookup starts the salute and lights the burner once per in
   await freeze(page)
   const svg = page.locator('.landscape')
   const flame = page.locator('[data-fx=fire]')
-  const arm = page.locator('[data-fx=salute]')
+  const arm = page.locator('[data-fx=wrist]')
   const resting = await arm.getAttribute('transform')
   const initialRider = await page.locator('.rider').boundingBox()
   const typed = randomBytes(6).toString('hex')
@@ -59,12 +59,15 @@ test('only a verified lookup starts the salute and lights the burner once per in
   await expect(page.locator('.entry [role=status]')).toHaveText('Invitation unlocked.')
   await expect(page.locator('article')).toBeVisible()
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
-  await expect(svg).toHaveAttribute('data-phase','salute')
+  await expect(svg).toHaveAttribute('data-phase','windup')
   await page.clock.runFor(405)
   expect(await arm.getAttribute('transform')).not.toBe(resting)
   expect(await page.locator('.rider').boundingBox()).toEqual(initialRider)
   await expect(flame).toHaveAttribute('opacity','0')
-  await page.clock.runFor(100)
+  await page.clock.runFor(200)
+  await expect(svg).toHaveAttribute('data-phase','flight')
+  await expect(flame).toHaveAttribute('opacity','0')
+  await page.clock.runFor(495)
   await expect(svg).toHaveAttribute('data-phase','ignition')
   await expect(flame).toHaveAttribute('opacity','1')
   // Rotate during ignition. Compare the rendered origin of the flame to
@@ -109,7 +112,101 @@ test('only a verified lookup starts the salute and lights the burner once per in
   await expect(svg).toHaveAttribute('data-lit','false')
 })
 
-test('leaving the banner or enabling reduced motion settles the salute without replay', async ({page, isMobile}) => {
+
+async function anchors(page: Page) {
+  return page.locator('.panorama').evaluate(el => {
+    function point(selector: string) {
+      const {e:x, f:y} = el.querySelector<SVGGraphicsElement>(selector)!.getScreenCTM()!
+      return {x, y}
+    }
+    return { tip: point('[data-fx=tip]'), ember: point('[data-fx=comet]'), rim: point('#burner') }
+  })
+}
+
+for (const [width, height] of [[1440,1093],[390,844],[320,568]]) {
+  test(`articulated arm, release and impact at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height})
+    await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
+    await freeze(page)
+    const banner = page.locator('.landscape')
+    const trail = page.locator('[data-fx=trail]')
+    const start = await anchors(page)
+    const horse = await page.locator('.rider').boundingBox()
+    const joints = page.locator('[data-fx=shoulder], [data-fx=elbow], [data-fx=wrist]')
+    const angles = () => joints.evaluateAll(parts => parts.map(el => el.getAttribute('transform')))
+    const resting = await angles()
+    await code(page).fill(randomBytes(6).toString('hex'))
+    await code(page).press('Enter')
+    await expect(banner).toHaveAttribute('data-phase','windup')
+    await page.clock.runFor(245)
+    const drawn = await anchors(page)
+    expect(drawn.tip.x - start.tip.x).toBeGreaterThan(horse!.width * .2)
+    expect(await angles()).toHaveLength(3)
+    for (const [i,angle] of (await angles()).entries()) expect(angle).not.toEqual(resting[i])
+    await expect(trail).toHaveAttribute('opacity','0')
+    await page.clock.runFor(250)
+    const swing = await anchors(page)
+    await expect(banner).toHaveAttribute('data-phase','swing')
+    expect(swing.tip.x).toBeLessThan(drawn.tip.x)
+    expect(swing.tip.y).toBeLessThan(drawn.tip.y)
+    await expect(banner).toHaveAttribute('data-lit','false')
+    await page.clock.runFor(21)
+    await expect(banner).toHaveAttribute('data-phase','flight')
+    await expect(trail).toHaveAttribute('opacity','1')
+    const fired = await anchors(page)
+    // The first paint after 500ms includes up to one frame of motion.
+    expect(Math.hypot(fired.ember.x-fired.tip.x, fired.ember.y-fired.tip.y)).toBeLessThan(14)
+    expect(fired.ember.x).toBeGreaterThan(start.tip.x + horse!.width * .07)
+    const clock = (await page.getByRole('timer').boundingBox())!
+    let previous = fired.ember
+    for (const interval of [100,120,140,100,72]) {
+      await page.clock.runFor(interval)
+      const {ember,rim} = await anchors(page)
+      expect(ember.x).toBeLessThan(previous.x)
+      expect(ember.x).toBeGreaterThanOrEqual(rim.x - .5)
+      expect(ember.y).toBeLessThan(fired.ember.y)
+      expect(ember.y).toBeGreaterThan(clock.y + clock.height)
+      await expect(banner).toHaveAttribute('data-lit','false')
+      previous = ember
+    }
+    expect(Math.hypot(previous.x-fired.rim.x, previous.y-fired.rim.y)).toBeLessThan(10)
+    await page.clock.runFor(32)
+    await expect(banner).toHaveAttribute('data-phase','ignition')
+    await expect(banner).toHaveAttribute('data-lit','true')
+    await expect(trail).toHaveAttribute('opacity','0')
+    await page.clock.runFor(500)
+    await expect(banner).toHaveAttribute('data-phase','settled')
+    expect(await angles()).toEqual(resting)
+    expect(await page.locator('.rider').boundingBox()).toEqual(horse)
+  })
+}
+
+test('a rotation during flight settles immediately and a reset cancels the next flight', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
+  await freeze(page)
+  const banner = page.locator('.landscape')
+  for (let i = 0; i < 2; i++) {
+    await code(page).fill(randomBytes(6).toString('hex'))
+    await code(page).press('Enter')
+    await expect(banner).toHaveAttribute('data-phase','windup')
+    await page.clock.runFor(720)
+    await expect(banner).toHaveAttribute('data-phase','flight')
+    if (i === 0) {
+      await page.setViewportSize({width:844,height:390})
+      await page.clock.runFor(50)
+      await expect(banner).toHaveAttribute('data-phase','settled')
+      await expect(page.locator('[data-fx=trail]')).toHaveAttribute('opacity','0')
+    }
+    await button(page,'Enter another code').evaluate(b => (b as HTMLButtonElement).click())
+    await page.clock.runFor(2000)
+    await expect(banner).toHaveAttribute('data-phase','idle')
+    await expect(banner).toHaveAttribute('data-lit','false')
+    await expect(page.locator('[data-fx=trail]')).toHaveAttribute('opacity','0')
+  }
+})
+
+test('leaving the banner or enabling reduced motion settles the throw without replay', async ({page, isMobile}) => {
   await page.setViewportSize({width:390,height:844})
   await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
   await freeze(page)
@@ -117,7 +214,7 @@ test('leaving the banner or enabling reduced motion settles the salute without r
   await code(page).fill(randomBytes(6).toString('hex'))
   if (isMobile) await button(page,'RSVP').tap()
   else await code(page).press('Enter')
-  await expect(svg).toHaveAttribute('data-phase','salute')
+  await expect(svg).toHaveAttribute('data-phase','windup')
   await page.clock.runFor(165)
   await button(page,'View RSVP').evaluate(b => (b as HTMLButtonElement).click())
   await expect(page.locator('#guest-name')).toBeFocused()
@@ -129,7 +226,7 @@ test('leaving the banner or enabling reduced motion settles the salute without r
   await expect(svg).toHaveAttribute('data-lit','false')
   await code(page).fill(randomBytes(6).toString('hex'))
   await code(page).press('Enter')
-  await expect(svg).toHaveAttribute('data-phase','salute')
+  await expect(svg).toHaveAttribute('data-phase','windup')
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(svg).toHaveAttribute('data-phase','settled')
   await expect(svg).toHaveAttribute('data-lit','true')
