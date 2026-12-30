@@ -1,6 +1,6 @@
 // Run the actual paste-ready Apps Script in an isolated, in-memory container.
 import assert from 'node:assert/strict'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 
@@ -22,6 +22,7 @@ function formatDate(date, timeZone, pattern) {
   const hm = hour + ':' + minute
   if (pattern === 'yyyy-MM-dd') return ymd
   if (pattern === 'HH:mm') return hm
+  if (pattern === 'yyyy-MM-dd HHmmss') return ymd + ' ' + hour + minute + second
   if (pattern === 'yyyy-MM-dd HH:mm') return ymd + ' ' + hm
   if (pattern === "yyyy-MM-dd'T'HH:mm:ss.SSS") return ymd + 'T' + hm + ':' + second + '.' + fractionalSecond
   assert.equal(pattern, "MMM d, yyyy 'at' h:mm a")
@@ -36,12 +37,35 @@ function parseDate(text, zone, pattern) {
   return new Date(utc + utc - Date.parse(here + 'Z'))
 }
 
-function sheetMock(name, state) {
+function sheetMock(name, state, sheets) {
   const { data } = state
   const grid = data[name] = []
   let rules = []
+  const notes = new Map()
   const sheet = chain({
     getName: () => name,
+    setName(next) {
+      assert.ok(!sheets.has(next))
+      sheets.delete(name)
+      delete data[name]
+      name = next
+      sheets.set(name, sheet)
+      data[name] = grid
+      return sheet
+    },
+    copyTo(book) {
+      const copy = book.insertSheet('Copy of ' + name)
+      data[copy.getName()].push(...structuredClone(grid))
+      return copy
+    },
+    insertColumnsAfter(col, count) {
+      for (const row of grid) {
+        if (row && row.length > col) row.splice(col, 0, ...Array(count).fill(''))
+      }
+    },
+    insertRowsBefore(row, count) {
+      grid.splice(row - 1, 0, ...Array.from({length:count}, () => []))
+    },
     getLastRow: () => grid.findLastIndex(row => row?.some(x => x !== '')) + 1,
     getMaxRows: () => 1000,
     getMaxColumns: () => 26,
@@ -49,21 +73,17 @@ function sheetMock(name, state) {
     getConditionalFormatRules: () => rules,
     setConditionalFormatRules: value => { rules = value },
     getRange(row, col, height = 1, width = 1) {
-      const read = (y, x) => {
-        const value = grid[y]?.[x] ?? ''
-        if (name === 'RSVPs' && x === 12 && y && value) {
-          assert.match(value, /^=IFERROR\(INDEX\('Guest List'!D:D,MATCH\(INDEX\(A:A,ROW\(\)\),'Guest List'!E:E,0\)\),FALSE\)$/)
-          return data['Guest List'].find(g => g[4] === grid[y][0])?.[3] ?? false
-        }
-        return value
-      }
+      const key = row + ',' + col
       const range = chain({
         getRow: () => row, getNumRows: () => height, getSheet: () => sheet,
-        createFilter: () => { sheet.filtered = true },
+        createFilter: () => { sheet.filtered = { width, remove() { sheet.filtered = null } } },
+        getNote: () => notes.get(key) || '',
+        setNote(note) { notes.set(key, note); return range },
+        getValue: () => range.getValues()[0][0],
         getValues() {
           state.onRead?.(name, row)
           return Array.from({ length: height }, (_, i) =>
-            Array.from({ length: width }, (_, j) => read(row - 1 + i, col - 1 + j)))
+            Array.from({ length: width }, (_, j) => grid[row - 1 + i]?.[col - 1 + j] ?? ''))
         },
         getDisplayValues: () => range.getValues().map(line => line.map(value => value?.display ?? String(value))),
         clearContent() { range.setValues(Array.from({ length: height }, () => Array(width).fill(''))) },
@@ -83,7 +103,7 @@ function sheetMock(name, state) {
       }, 'setBackground setFontColor setFontWeight setWrap setNumberFormat setDataValidation')
       return range
     },
-  }, 'setFrozenRows setColumnWidths setColumnWidth setRowHeight hideColumns')
+  }, 'setFrozenRows setColumnWidths setColumnWidth setRowHeight hideColumns setTabColor insertRowsAfter')
   return sheet
 }
 
@@ -102,7 +122,7 @@ export function createTracker(seed = true) {
     getSheetByName: name => sheets.get(name),
     insertSheet(name) {
       assert.ok(!sheets.has(name))
-      sheets.set(name, sheetMock(name, state))
+      sheets.set(name, sheetMock(name, state, sheets))
       return sheets.get(name)
     },
     getActiveRange: () => state.selection,
@@ -130,9 +150,9 @@ export function createTracker(seed = true) {
       getActiveSpreadsheet: () => state.active ? book : null,
       openById(id) { assert.equal(id, book.getId()); assert.ok(state.held); return book },
       getUi: () => ui,
-      newDataValidation: () => chain({}, 'requireCheckbox setAllowInvalid build requireFormulaSatisfied setHelpText'),
+      newDataValidation: () => chain({}, 'requireCheckbox setAllowInvalid build requireFormulaSatisfied setHelpText requireValueInList'),
       newConditionalFormatRule: () => chain({
-        getBooleanCondition: () => ({ getCriteriaValues: () => ['AO:status'] }),
+        getBooleanCondition: () => ({ getCriteriaValues: () => ['AO:shared'] }),
       }, 'whenFormulaSatisfied setBackground setFontColor setRanges build'),
       flush() { assert.ok(state.held); state.onFlush?.() },
     },
@@ -173,18 +193,29 @@ export function createTracker(seed = true) {
       })
     } finally { state.active = active }
   }
-  function print() {
-    state.dialog = undefined
-    context.viewInvitations_()
-    assert.equal(state.dialog?.name, 'Print', state.alerts.at(-1))
-    return JSON.parse(JSON.stringify(state.dialog.printData.households))
+  // Disposable owner codes. The test suite never loads a deployed configuration.
+  const codes = { Friday: randomBytes(6).toString('hex'), Saturday: randomBytes(6).toString('hex') }
+  function configure() {
+    const samples = [
+      ['2031-09-05', '13:00', '15:00'],
+      ['2031-09-05', '19:00', ''],
+      ['2031-09-06', '11:00', '13:00'],
+    ]
+    samples.forEach(([date, start, end], i) => {
+      Object.assign(state.data.Events[i + 1], {
+        2: date, 3: start, 4: end, 12: true, 13: true, 14: false,
+      })
+    })
+    const result = context.hostUpdate({
+      action: 'codes', friday: codes.Friday, saturday: codes.Saturday, confirmed: true,
+    })
+    assert.ok(result.ok, result.message)
   }
-  let invitations
   if (seed) {
     context.setup_()
-    context.addTests_()
-    invitations = print()
+    assert.ok(state.data.Events, state.alerts.at(-1))
+    configure()
     state.writes = []
   }
-  return { state, data: state.data, cache, props, context, book, post, print, invitations }
+  return { state, data: state.data, cache, props, context, book, post, codes, configure }
 }

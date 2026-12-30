@@ -1,296 +1,320 @@
+import { randomBytes, randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
 import { createTracker } from '../tests/backend-fixture.mjs'
 import type { Submission } from '../src/protocol'
 
 const endpoint = 'https://script.google.com/macros/s/test-deployment/exec'
-const privateNote = 'Test-only guest note'
 const plan = 'Test-only planning note'
-type Fault = 'unsent' | 'lost receipt' | 'extra event'
-type Household = 'both' | 'party' | 'dinner'
-type Cell = string | number | boolean
+const privateNote = 'Test-only guest note'
+const contact = 'a.b+test@example.com'
+const deadline = '2029-03-01 12:00'
+type Fault = 'timeout' | 'lost receipt' | 'wrong ID' | 'extra event'
+type Cell = number | string | boolean
 
-// Each browser context gets a private, disposable Sheet. Only the Google runtime
-// and its transport are simulated. Requests go through Code.gs's real doPost.
-async function setup(page: Page, household: Household = 'both') {
+// Each browser context shares a disposable, in-memory tracker across its pages.
+// Only Google services and transport are simulated. Code.gs handles each POST.
+async function setup(page: Page) {
   const tracker = createTracker()
-  const { state } = tracker
+  const { codes } = tracker
   const data = tracker.data as Record<string, Cell[][]>
-  const row = data['Guest List'].findIndex(r => r[6] === 'TEST · ' + household)
-  const guest = tracker.invitations[row - 1]
-  const id = data['Guest List'][row][4]
-  const response = data.RSVPs.find(r => r[0] === id)!
-  const [, dinner, party] = data.Events
-  Object.assign(dinner, {
-    2: '2031-09-05', 3: '18:00', 4: '20:00', 5: 'Test hall', 6: 'Test street',
-    11: plan, 12: true, 13: true,
-  })
-  Object.assign(party, { 2: '2031-09-06', 11: plan, 12: true })
-  const faults: Fault[] = []
-  const actions: string[] = []
+  const [, ceremony, dinner, party] = data.Events
+  Object.assign(ceremony, { 5: 'Test hall', 6: 'Sample address', 11: plan, 14: true, 17: 'Meet at the south door.' })
+  const rows = () => data.RSVPs.slice(1)
+  const totals = () => [5, 7, 9].map(column => rows().reduce((n, row) => n + Number(row[column]), 0))
   const saves: Submission[] = []
+  const faults: Fault[] = []
+
   await page.context().route('https://script.google.com/**', async route => {
     const request = route.request()
-    const headers = request.headers()
     expect(request.method()).toBe('POST')
     expect(request.url() === endpoint).toBe(true)
+    const headers = request.headers()
     expect(headers['content-type']).toMatch(/^application\/x-www-form-urlencoded/i)
     expect(headers.referer || headers.cookie || headers.authorization).toBeFalsy()
     const body = new URLSearchParams(request.postData() || '')
     const fields = Object.fromEntries(body)
     const saving = fields.action === 'save'
     expect([...body.keys()].sort()).toEqual(saving ? ['action', 'credential', 'payload'] : ['action', 'credential'])
-    actions.push(fields.action)
     let fault: Fault | undefined
     if (saving) {
       const submission: Submission = JSON.parse(fields.payload)
       saves.push(submission)
       fault = faults.shift()
-      if (fault === 'unsent') return route.abort('failed')
+      if (fault === 'timeout') return route.abort('timedout')
       if (fault === 'extra event') {
         fields.payload = JSON.stringify({
-          ...submission,
-          answers: [...submission.answers, { id: 'dinner', status: 'Yes', count: 1 }],
+          ...submission, answers: [...submission.answers, { id: 'dinner', status: 'Yes', count: 1, companion: '' }],
         })
       }
     }
     const json = tracker.post(fields)
     if (fault === 'lost receipt') return route.abort('failed')
+    if (fault === 'wrong ID') json.requestId = randomUUID()
     const reply = JSON.stringify(json)
-    expect([guest.token, guest.code, id, privateNote, plan].some(value => reply.includes(value))).toBe(false)
-    if (household === 'party') expect(reply).not.toMatch(/dinner/i)
-    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json })
+    const privateFields = saves.flatMap(s => [s.editKey, s.name, s.email, s.note, ...s.answers.map(a => a.companion)])
+    expect([codes.Friday, codes.Saturday, plan, ...privateFields].some(value => value && reply.includes(value))).toBe(false)
+    await route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } })
   })
-  return {
-    tracker, data, guest, response, dinner, party, faults, actions, saves,
-    open: (target = page) => target.goto('./#invite=' + guest.token),
-    replace() {
-      Object.assign(state, { selection: tracker.book.getSheetByName('Guest List').getRange(row + 1, 1) })
-      tracker.context.replaceLink_()
-      return tracker.print()[row - 1]
-    },
-  }
+  await page.goto('./')
+  return { tracker, codes, ceremony, dinner, party, rows, totals, saves, faults }
 }
 
-const event = (page: Page, name: string) => page.getByRole('article', { name })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const save = (page: Page) => button(page, 'Save RSVP').click()
-const edit = (page: Page) => button(page, 'Edit RSVP').click()
-const received = (page: Page) => page.getByRole('heading', { name: 'See you there! Fight On!' })
-const note = (page: Page) => page.getByRole('textbox', { name: /Dietary or access needs/ })
+const codeBox = (page: Page) => page.getByLabel('Enter invitation code')
+const ticket = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
+const yes = (page: Page, event: string) => ticket(page, event).getByRole('radio', { name: 'Count me in' })
+const no = (page: Page, event: string) => ticket(page, event).getByRole('radio', { name: 'Can’t make it' })
+const count = (page: Page, event: string) => ticket(page, event).getByRole('spinbutton', { name: 'How many people, including you?' })
+const save = (page: Page) => button(page, 'Save RSVP')
+const saved = (page: Page) => page.getByRole('heading', { name: 'RSVP saved' })
+const error = (page: Page) => page.locator('#rsvp [role=alert]')
 
-test('both invitations share one confirmed row across a mixed reply and a later edit', async ({ page }) => {
-  const { open, guest, tracker, data, response, actions } = await setup(page)
-  await open()
-  const dinner = event(page, 'Dinner')
-  const party = event(page, 'Party')
-  await expect(page.getByText(guest.name, { exact: false })).toBeVisible()
-  await expect(page.getByLabel('Enter invitation code')).toHaveCount(0)
-  await expect(page.locator('input:checked')).toHaveCount(0)
+async function unlock(page: Page, code: string) {
+  await codeBox(page).fill(code)
   await button(page, 'RSVP').click()
-  await expect(dinner.getByRole('radio').first()).toBeFocused()
-  await dinner.getByRole('radio', { name: 'Count me in' }).check()
-  const plus = dinner.getByRole('button', { name: 'Add one guest' })
-  await plus.click()
-  await expect(plus).toBeDisabled()
-  await save(page)
-  await expect(party.getByRole('radio').first()).toBeFocused()
-  expect(actions).toEqual(['lookup'])
-  await party.getByRole('radio', { name: 'Can’t make it' }).check()
-  await note(page).fill(privateNote)
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  await expect(dinner).toContainText('Confirmed · 2 attending')
-  await expect(party).toContainText('Can’t make it · 0 attending')
-  await expect(dinner.getByRole('link', { name: 'Google Calendar' })).toBeVisible()
-  await expect(dinner.getByRole('link', { name: /Download/ })).toBeVisible()
-  await expect(party.getByRole('link')).toHaveCount(0)
-  expect(response.slice(2, 9)).toEqual(['Yes', 2, 2, 'No', 0, 4, privateNote])
-  const firstResponse = Number(response[9])
-  expect(firstResponse).toBeTruthy()
-  tracker.state.now += 120_000
-  await page.reload()
-  await expect(received(page)).toBeVisible()
-  await expect(page.locator('body')).not.toContainText(privateNote)
-  await edit(page)
-  await expect(page.getByLabel('Saved note')).toHaveValue('keep')
-  await expect(note(page)).toHaveCount(0)
-  await expect(party.getByRole('radio', { name: 'Can’t make it' })).toBeChecked()
-  await party.getByRole('radio', { name: 'Count me in' }).check()
-  const more = party.getByRole('button', { name: 'Add one guest' })
-  await more.click()
-  await more.click()
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  await expect(party).toContainText('Confirmed · 3 attending')
-  await expect(party.getByRole('link')).toHaveCount(0)
-  expect(response.slice(2, 9)).toEqual(['Yes', 2, 2, 'Yes', 3, 4, privateNote])
-  expect(response[9]).toBe(firstResponse)
-  expect(response[10]).toBeGreaterThan(firstResponse)
-  const rows = data.RSVPs.slice(1)
-  expect(rows.filter(r => r[0] === response[0])).toHaveLength(1)
-  const totals = [2, 5].map(col => rows.reduce((sum: number, r) =>
-    sum + (r[col] === 'Yes' ? Number(r[col + 1]) : 0), 0))
-  expect(totals).toEqual([2, 3])
-  expect(actions).toEqual(['lookup', 'save', 'lookup', 'save'])
-  tracker.context.removeTests_()
-  expect(data.RSVPs.slice(1).every(r => !r[0])).toBe(true)
+  await expect(page.getByRole('heading', { name: 'Your RSVP' })).toBeVisible()
+}
+async function identify(page: Page, email = contact) {
+  await page.getByLabel('Full name', { exact: true }).fill('Sample Person')
+  await page.getByLabel('Email address').fill(email)
+}
+async function submit(page: Page) {
+  await save(page).click()
+  await expect(saved(page)).toBeVisible()
+}
+async function requestTwo(page: Page, event: 'Dinner' | 'Party') {
+  await yes(page, event).check()
+  await count(page, event).fill('3')
+  await expect(ticket(page, event)).toContainText('Choose a count of 2 or fewer.')
+  await save(page).click()
+  await expect(count(page, event)).toBeFocused()
+  await count(page, event).fill('2')
+  await save(page).click()
+  await expect(page.getByLabel('Companion’s full name')).toBeFocused()
+  await page.getByLabel('Companion’s full name').fill('Sample Companion')
+}
+
+test.use({ reducedMotion: 'reduce' })
+
+test('two codes, one email, independent counts, receipts and same-session edits', async ({ page }) => {
+  const { codes, rows, saves, totals } = await setup(page)
+  await expect(page.locator('body')).not.toContainText(/dinner|party/i)
+  await unlock(page, ' ' + codes.Friday.slice(0, 5).toUpperCase() + '- ' + codes.Friday.slice(5))
+  await expect(page.locator('#rsvp')).toContainText('Test mode')
+  await expect(ticket(page, 'Party')).toHaveCount(0)
+  const ceremony = ticket(page, 'Ceremony')
+  const dinner = ticket(page, 'Dinner')
+  await expect(ceremony).toContainText('Meet at the south door.')
+  await expect(ceremony).toContainText('Test hall')
+  await expect(ceremony.getByRole('link', { name: 'Sample address' })).toHaveAttribute('href', /maps\/search\/.*Sample%20address/)
+  await expect(ceremony.getByRole('link', { name: 'USC Viterbi guest information' })).toHaveAttribute('href', /^https:\/\/viterbigrad\.usc\.edu\//)
+  await expect(dinner).toContainText('7 PM PT')
+  await identify(page, '  A.B+Test@EXAMPLE.com ')
+  await yes(page, 'Ceremony').check()
+  await count(page, 'Ceremony').fill('3')
+  await requestTwo(page, 'Dinner')
+  await page.getByLabel(/Dietary or accessibility/).fill(privateNote)
+  expect(saves).toHaveLength(0)
+  await submit(page)
+  await expect(ceremony).toContainText('3 attending')
+  await expect(ceremony.getByRole('link', { name: 'Download .ics' })).toBeVisible()
+  await expect(ceremony.getByRole('link', { name: 'Google Calendar' })).toBeVisible()
+  await expect(dinner).toContainText('2 attending')
+  await expect(dinner.getByRole('link', { name: /Google Calendar|Download/ })).toHaveCount(0)
+  expect(rows()[0].slice(3, 12)).toEqual([contact, 'Yes', 3, 'Yes', 2, 'Not applicable', 0, 'Sample Companion', privateNote])
+
+  await button(page, 'Enter another code').click()
+  await expect(page.locator('#rsvp')).toHaveCount(0)
+  await unlock(page, codes.Saturday)
+  await expect(ceremony).toHaveCount(0)
+  await expect(dinner).toHaveCount(0)
+  await expect(page.getByLabel('Email address')).toHaveValue('')
+  await expect(page.getByLabel(/Dietary or accessibility/)).toHaveValue('')
+  await identify(page)
+  await requestTwo(page, 'Party')
+  await submit(page)
+  expect(totals()).toEqual([3, 2, 2])
+  expect(rows()).toHaveLength(2)
+  expect(saves[0].editKey !== saves[1].editKey).toBe(true)
+  await button(page, 'Edit my RSVP').click()
+  await expect(page.getByLabel('Email address')).not.toBeEditable()
+  await expect(count(page, 'Party')).toHaveValue('2')
+  await button(page, 'Remove one guest').click()
+  await expect(page.getByLabel('Companion’s full name')).toHaveCount(0)
+  await submit(page)
+  expect(totals()).toEqual([3, 2, 1])
+  expect(rows()).toHaveLength(2)
+  expect(rows()[1][10]).toBe('')
+  expect(rows()[1][14]).toBe(2)
+  expect(saves[1].editKey === saves[2].editKey).toBe(true)
+  const visibleData = await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage, document.body.innerHTML]))
+  expect([codes.Friday, codes.Saturday, privateNote, ...saves.map(s => s.editKey)].some(secret => visibleData.includes(secret))).toBe(false)
 })
 
-test('invalid and revoked credentials stay private, party-only cannot add dinner', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const { open, replace, guest, faults, response } = await setup(page, 'party')
-  const replacement = replace()
-  const enter = async (value: string) => {
-    await page.getByLabel('Enter invitation code').fill(value)
-    await button(page, 'RSVP').click()
-  }
-  const rejected = async () => {
-    await expect(page.getByRole('alert')).toContainText('That code didn’t work')
-    await expect(page.getByRole('heading', { name: 'Austin Oliver' })).toBeVisible()
-    await expect(page.getByRole('article')).toHaveCount(0)
-  }
-  await open()
-  await rejected()
-  await page.goto('./')
-  await enter('wrong')
-  await rejected()
-  await enter(guest.code)
-  await rejected()
-  await enter(replacement.code.toLowerCase().replaceAll('-', ''))
-  const party = event(page, 'Party')
-  await expect(party).toBeVisible()
-  await expect(page.locator('body')).not.toContainText(/dinner/i)
-  await expect(page.getByRole('article')).toHaveCount(1)
-  await party.getByRole('radio', { name: 'Can’t make it' }).check()
-  faults.push('extra event')
-  await save(page)
-  await expect(page.getByRole('alert')).toContainText('Please check your answers')
-  expect(response.slice(2, 7)).toEqual(['Not invited', 0, 0, 'Pending', 0])
-  await button(page, 'Check saved RSVP').click()
-  await expect(party.getByRole('radio', { name: 'Can’t make it' })).toBeChecked()
-  await save(page)
-  await expect(page.getByRole('heading', { name: 'Thanks for letting me know. You’ll be missed!' })).toBeVisible()
-  expect(response.slice(2, 7)).toEqual(['Not invited', 0, 0, 'No', 0])
+test('requirements apply to declines and either Friday event may be attended alone', async ({ page }) => {
+  const { codes, ceremony, rows, saves } = await setup(page)
+  ceremony[16] = 4
+  await unlock(page, codes.Friday)
+  await no(page, 'Ceremony').check()
+  await no(page, 'Dinner').check()
+  await save(page).click()
+  await expect(page.getByLabel('Full name', { exact: true })).toBeFocused()
+  await identify(page, 'invalid')
+  await save(page).click()
+  await expect(page.getByLabel('Email address')).toBeFocused()
+  expect(saves).toHaveLength(0)
+  await identify(page)
+  await submit(page)
+  await expect(page.locator('#rsvp')).toContainText('You’ll be missed')
+  await expect(page.getByRole('link', { name: 'Google Calendar' })).toHaveCount(0)
+  expect(rows()[0].slice(4, 8)).toEqual(['No', 0, 'No', 0])
+  await button(page, 'Edit my RSVP').click()
+  await yes(page, 'Dinner').check()
+  await submit(page)
+  expect(rows()[0].slice(4, 8)).toEqual(['No', 0, 'Yes', 1])
+  await button(page, 'Edit my RSVP').click()
+  await count(page, 'Dinner').fill('2')
+  await page.getByLabel('Companion’s full name').fill('Hidden Companion')
+  await no(page, 'Dinner').check()
+  await yes(page, 'Ceremony').check()
+  await count(page, 'Ceremony').fill('5')
+  await expect(ticket(page, 'Ceremony')).toContainText('Choose a count of 4 or fewer.')
+  await count(page, 'Ceremony').fill('4')
+  await submit(page)
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0].slice(4, 8)).toEqual(['Yes', 4, 'No', 0])
+  expect(rows()[0][10]).toBe('')
 })
 
-test('one seat skips the count, saved notes can be replaced or cleared explicitly', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 })
-  const { open, response } = await setup(page, 'dinner')
-  await open()
-  await page.getByRole('radio', { name: 'Count me in' }).check()
-  await expect(page.getByRole('button', { name: 'Add one guest' })).toHaveCount(0)
-  await note(page).fill(privateNote)
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  expect(response[3]).toBe(1)
-  await edit(page)
-  const mode = page.getByLabel('Saved note')
-  await mode.selectOption('replace')
-  await expect(note(page)).toHaveValue('')
-  await expect(button(page, 'Save RSVP')).toBeDisabled()
-  await note(page).fill('New test note')
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  expect(response[8]).toBe('New test note')
-  await edit(page)
-  await mode.selectOption('clear')
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  expect(response[8]).toBe('')
-  await edit(page)
-  await expect(mode).toHaveCount(0)
-})
-
-test('next lookup reflects independently approved logistics and a newly locked event', async ({ page }) => {
-  const { open, dinner, party, saves, response } = await setup(page)
-  await open()
-  const first = event(page, 'Dinner')
-  const second = event(page, 'Party')
-  await expect(first).toContainText('Location to come')
-  await expect(first).not.toContainText('Test hall')
-  await expect(second).toContainText('Time to come')
-  await first.getByRole('radio', { name: 'Count me in' }).check()
-  await second.getByRole('radio', { name: 'Can’t make it' }).check()
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  dinner[10] = '2029-03-01 12:00'
-  dinner[14] = true
-  party[2] = '2031-09-04'
-  await page.reload()
-  await expect(page.getByRole('article').first()).toHaveAccessibleName('Party')
-  await expect(first.getByRole('link', { name: 'Test street' })).toBeVisible()
-  await expect(first).toContainText('RSVP closed')
-  await edit(page)
-  await expect(first.getByRole('radio')).toHaveCount(0)
-  await second.getByRole('radio', { name: 'Count me in' }).check()
-  await save(page)
-  await expect(received(page)).toBeVisible()
-  expect(saves[1].answers).toEqual([{ id: 'party', status: 'Yes', count: 1 }])
-  expect(response.slice(2, 7)).toEqual(['Yes', 1, 2, 'Yes', 1])
-  party[10] = '2029-03-01 12:00'
-  await page.reload()
-  await expect(second).toContainText('RSVP closed')
-  await expect(button(page, 'Edit RSVP')).toHaveCount(0)
-})
-
-test('a cutoff during editing prevents stale answers and removes Save after a recheck', async ({ page }) => {
-  const { open, party, response } = await setup(page, 'party')
-  await open()
-  await page.getByRole('radio', { name: 'Count me in' }).check()
-  party[10] = '2029-03-01 12:00'
-  await save(page)
-  await button(page, 'Check saved RSVP').click()
-  await expect(event(page, 'Party')).toContainText('RSVP closed')
-  await expect(page.getByRole('alert')).toContainText('window has closed')
-  await expect(button(page, 'Save RSVP')).toHaveCount(0)
-  await expect(button(page, 'Edit RSVP')).toHaveCount(0)
-  expect(response[11]).toBe(0)
-})
-
-test('a failed save and a lost receipt both require rechecking before another write', async ({ page }) => {
-  const { open, faults, saves, actions, response } = await setup(page, 'party')
-  faults.push('unsent', 'lost receipt')
-  await open()
-  await page.getByRole('radio', { name: 'Count me in' }).check()
-  await button(page, 'Add one guest').click()
-  await note(page).fill(privateNote)
-  await save(page)
-  const recheck = button(page, 'Check saved RSVP')
-  await expect(recheck).toBeVisible()
-  await expect(received(page)).toHaveCount(0)
-  await expect(button(page, 'Save RSVP')).toHaveCount(0)
-  expect(response[11]).toBe(0)
-  await recheck.click()
-  await expect(button(page, 'Save RSVP')).toBeEnabled()
-  await expect(note(page)).toHaveValue(privateNote)
-  await expect(page.getByLabel('Number attending')).toHaveText('2')
-  expect(actions).toEqual(['lookup', 'save', 'lookup'])
-  await save(page)
-  await expect(recheck).toBeVisible()
-  await expect(received(page)).toHaveCount(0)
-  expect(response[11]).toBe(1)
-  expect(saves[1].requestId === saves[0].requestId).toBe(true)
-  await recheck.click()
-  await expect(received(page)).toBeVisible()
-  expect(actions).toEqual(['lookup', 'save', 'lookup', 'save', 'lookup'])
-  expect(response[11]).toBe(1)
-  expect(response.slice(5, 9)).toEqual(['Yes', 2, 2, privateNote])
-})
-
-test('concurrent tabs cannot silently overwrite a newer RSVP', async ({ page, context }) => {
-  const { open, response, saves } = await setup(page, 'dinner')
+test('a shared code opens a blank form and an email cannot read or overwrite someone else’s reply', async ({ page, context }) => {
+  const { codes, rows } = await setup(page)
+  await unlock(page, codes.Saturday)
+  await identify(page)
+  await page.getByLabel(/Dietary or accessibility/).fill(privateNote)
+  await yes(page, 'Party').check()
+  await submit(page)
   const other = await context.newPage()
-  await Promise.all([open(), open(other)])
-  await page.getByRole('radio', { name: 'Count me in' }).check()
-  await other.getByRole('radio', { name: 'Can’t make it' }).check()
-  await Promise.all([save(page), save(other)])
-  await expect.poll(() => saves.length).toBe(2)
-  const stale = saves[0].answers[0].status === 'Yes' ? other : page
-  await expect(stale.getByRole('alert')).toContainText('Your invitation changed')
-  await button(stale, 'Check saved RSVP').click()
-  await expect(button(stale, 'Edit RSVP')).toBeVisible()
-  expect(saves.map(save => save.revision)).toEqual([0, 0])
-  expect(response[11]).toBe(1)
-  expect(response[2]).toBe(saves[0].answers[0].status)
-  await expect(event(stale, 'Dinner')).toContainText(response[2] === 'Yes' ? 'Confirmed' : 'Can’t make it')
+  await other.goto('./')
+  await unlock(other, codes.Saturday)
+  await expect(other.getByLabel('Full name')).toHaveValue('')
+  await expect(other.getByLabel('Email address')).toHaveValue('')
+  await expect(other.getByLabel(/Dietary or accessibility/)).toHaveValue('')
+  await expect(yes(other, 'Party')).not.toBeChecked()
+  await expect(no(other, 'Party')).not.toBeChecked()
+  await identify(other)
+  await no(other, 'Party').check()
+  await save(other).click()
+  await expect(error(other)).toContainText('contact Austin')
+  await expect(saved(other)).toHaveCount(0)
+  await expect(other.locator('body')).not.toContainText(privateNote)
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0].slice(8, 12)).toEqual(['Yes', 1, '', privateNote])
+})
+
+test('a cutoff during editing cannot partially save Friday or prevent a dinner response', async ({ page }) => {
+  const { codes, ceremony, dinner, rows, saves } = await setup(page)
+  await unlock(page, codes.Friday)
+  await identify(page)
+  await yes(page, 'Ceremony').check()
+  await yes(page, 'Dinner').check()
+  ceremony[10] = deadline
+  await save(page).click()
+  await expect(error(page)).toContainText('window has closed')
+  await expect(ticket(page, 'Ceremony')).toContainText('RSVP closed')
+  await expect(yes(page, 'Dinner')).toBeChecked()
+  expect(rows()).toHaveLength(0)
+  await submit(page)
+  expect(saves[1].answers.map(a => a.id)).toEqual(['dinner'])
+  expect(rows()[0].slice(4, 8)).toEqual(['Closed', 0, 'Yes', 1])
+
+  await button(page, 'Enter another code').click()
+  Object.assign(dinner, { 5: 'Changed venue', 14: true })
+  await unlock(page, codes.Friday)
+  await expect(yes(page, 'Ceremony')).toHaveCount(0)
+  await expect(ticket(page, 'Dinner')).toContainText('Changed venue')
+  await expect(yes(page, 'Dinner')).toBeEnabled()
+})
+
+test('double click, timeout, lost receipt and unrelated acknowledgment keep the original retry identity', async ({ page }) => {
+  const { codes, faults, saves, rows } = await setup(page)
+  await unlock(page, codes.Saturday)
+  await identify(page)
+  await yes(page, 'Party').check()
+  faults.push('timeout', 'lost receipt', 'wrong ID')
+  await save(page).evaluate((el: HTMLButtonElement) => { el.click(); el.click() })
+  const retry = button(page, 'Retry same RSVP')
+  for (let n = 1; n <= 3; n++) {
+    await expect(error(page)).toContainText('couldn’t confirm the save')
+    await expect(saved(page)).toHaveCount(0)
+    await expect(yes(page, 'Party')).toBeChecked()
+    await expect(page.getByLabel('Email address')).toBeDisabled()
+    expect(saves).toHaveLength(n)
+    expect(rows()).toHaveLength(n === 1 ? 0 : 1)
+    await retry.click()
+  }
+  await expect(saved(page)).toBeVisible()
+  expect(saves).toHaveLength(4)
+  expect(new Set(saves.map(s => JSON.stringify(s))).size).toBe(1)
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0][14]).toBe(1)
+})
+
+test('invalid and rotated codes stay private, extra answers fail validation and stale edits cannot overwrite a correction', async ({ page }) => {
+  const { codes, tracker, faults, rows } = await setup(page)
+  const replacement = randomBytes(6).toString('hex')
+  const result = tracker.context.hostUpdate({ action: 'codes', friday: replacement, saturday: codes.Saturday, confirmed: true })
+  expect(result.ok).toBe(true)
+  for (const code of ['Friday', codes.Friday]) {
+    await codeBox(page).fill(code)
+    await codeBox(page).press('Enter')
+    await expect(page.getByText(/That code didn’t work/)).toBeVisible()
+    await expect(page.locator('#rsvp')).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText(/dinner|party/i)
+  }
+  await unlock(page, codes.Saturday)
+  await identify(page)
+  await yes(page, 'Party').check()
+  faults.push('extra event')
+  await save(page).click()
+  await expect(error(page)).toContainText('check your details')
+  await expect(yes(page, 'Party')).toBeChecked()
+  expect(rows()).toHaveLength(0)
+  await submit(page)
+  rows()[0][14] = 2
+  await button(page, 'Edit my RSVP').click()
+  await no(page, 'Party').check()
+  await save(page).click()
+  await expect(error(page)).toContainText('couldn’t update this reply')
+  await expect(saved(page)).toHaveCount(0)
+  expect(rows()[0][8]).toBe('Yes')
+})
+
+test('competing claims preserve both Friday choices and allow a smaller count without overbooking', async ({ page, context }) => {
+  const { codes, dinner, rows, totals } = await setup(page)
+  dinner[15] = 3
+  const other = await context.newPage()
+  await other.goto('./')
+  const guests = [page, other]
+  await Promise.all(guests.map(async (guest, i) => {
+    await unlock(guest, codes.Friday)
+    await identify(guest, 'sample-' + i + '@example.com')
+    await yes(guest, 'Ceremony').check()
+    await count(guest, 'Ceremony').fill('3')
+    await yes(guest, 'Dinner').check()
+    await count(guest, 'Dinner').fill('2')
+    await guest.getByLabel('Companion’s full name').fill('Sample Companion')
+  }))
+  await Promise.all(guests.map(guest => save(guest).click()))
+  await Promise.all(guests.map(guest => expect(saved(guest).or(error(guest))).toBeVisible()))
+  const loser = await saved(page).isVisible() ? other : page
+  await expect(error(loser)).toContainText('space available has changed')
+  await expect(count(loser, 'Ceremony')).toHaveValue('3')
+  await expect(count(loser, 'Dinner')).toHaveValue('2')
+  await expect(ticket(loser, 'Dinner')).toContainText('Only 1 person')
+  expect(rows()).toHaveLength(1)
+  expect(totals()).toEqual([3, 2, 0])
+  await count(loser, 'Dinner').fill('1')
+  await submit(loser)
+  expect(rows()).toHaveLength(2)
+  expect(totals()).toEqual([6, 3, 0])
 })

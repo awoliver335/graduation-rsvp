@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -30,20 +29,17 @@ function scan(svg) {
   return jsQR(data, pixels, pixels)?.data
 }
 
-test('each QR decodes to its exact personal or generic destination, with no guest fields', () => {
-  for (const baseUrl of [
-    'https://awoliver335.github.io/graduation-rsvp/',
-    'https://example.org/' + 'a'.repeat(139) + '/',
-  ]) {
-    const household = { token: randomBytes(32).toString('base64url') }
-    const personal = scan(labelQR(baseUrl, household, false))
-    assert.ok(personal === baseUrl + '#invite=' + household.token)
-    assert.equal(scan(labelQR(baseUrl, household, true)), baseUrl)
-  }
+test('QR decodes to the sole public destination and accepts no credential or URL input', () => {
+  const svg = labelQR()
+  assert.equal(labelQR.length, 0)
+  assert.equal(labelQR('https://example.org/', { group: 'Friday' }), svg)
+  assert.equal(scan(svg), 'https://awoliver335.github.io/graduation-rsvp/')
 })
 
-test('the host template is standalone and never sends print data to a server', () => {
-  assert.doesNotMatch(template, /<script\b[^>]*\bsrc=|<link\b|<iframe\b|fetch\(|google\.script\.run|XMLHttpRequest/)
+test('owner template is standalone and uses only the bound owner update method', () => {
+  assert.doesNotMatch(template, /<script\b[^>]*\bsrc=|<link\b|<iframe\b|fetch\(|XMLHttpRequest|#invite|localStorage|sessionStorage|\.log\(/)
   assert.equal(template.match(/<\?/g).length, 1)
-  assert.ok(template.includes('<?= JSON.stringify(printData) ?>'))
+  assert.ok(template.includes('<?= JSON.stringify(hostData) ?>'))
+  assert.equal(template.match(/google\.script\.run/g).length, 1)
+  assert.ok(template.includes('.hostUpdate(payload)'))
 })

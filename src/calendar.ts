@@ -1,4 +1,4 @@
-import type { Occasion } from './protocol'
+import type { Choice, Occasion } from './protocol'
 
 const zone = 'America/Los_Angeles'
 const pacific = new Intl.DateTimeFormat('en-US', {
@@ -53,7 +53,7 @@ function fold(line: string) {
   return result
 }
 
-export function calendar(event: Occasion) {
+export function calendar(event: Occasion & { status: Choice }) {
   if (event.status !== 'Yes' || !event.date || !event.start || !event.end) return null
   const start = instant(event.date, event.start)
   const end = instant(event.date, event.end)

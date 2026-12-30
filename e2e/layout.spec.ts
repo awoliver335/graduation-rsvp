@@ -3,10 +3,9 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { randomBytes } from 'node:crypto'
 
 const sample = {
-  ok: true, household: 'A family with a long last name ' + 'Z'.repeat(135), hasNote: false, revision: 0,
+  ok: true, group: 'Saturday', mode: 'Test', revision: 0,
   events: [
-    { id: 'demo', seats: 4, title: 'Sample celebration', date: '2031-10-23', status: 'Pending',
-      count: 0, address: 'Example address ' + 'A'.repeat(105), venue: 'Sample venue',
+    { id: 'party', title: 'Sample celebration', date: '2031-10-23', address: 'Example address ' + 'A'.repeat(105), venue: 'Sample venue',
       directions: 'Sample directions', parking: 'Sample parking', access: 'Example access', closed: false },
   ],
 }
@@ -25,10 +24,10 @@ async function checkAxe(page: Page) {
 }
 
 for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 1], [1440, 900, 1],
-  [720, 450, 2]]) {
+  [320, 568, 1], [720, 450, 2]]) {
   test.describe(width + 'px at ' + scale * 100 + '%', () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' })
-    test('subpath, assets, action, keyboard flip, long names and tap targets', async ({ page }) => {
+    test('subpath, assets, action, keyboard flip, long addresses and tap targets', async ({ page }) => {
       const errors: string[] = []
       page.on('pageerror', err => errors.push(err.message))
       await page.goto('./')
@@ -52,15 +51,40 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await page.keyboard.press('Enter')
       await expect(flip).toHaveAttribute('aria-pressed', 'false')
       if (width === 390) await checkAxe(page)
-      await page.route('https://script.google.com/**', route =>
-        route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: sample }))
+      let attempts = 0
+      await page.route('https://script.google.com/**', route => {
+        attempts++
+        return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: sample })
+      })
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
       await page.goto('./#invite=' + randomBytes(32).toString('base64url'))
+      await expect(page).toHaveURL(/\/graduation-rsvp\/$/)
+      await expect(page.getByRole('article')).toHaveCount(0)
+      expect(attempts).toBe(0)
+      const code = page.getByLabel('Enter invitation code')
+      if (width === 390) {
+        // Simulate the usable viewport shrinking as the software keyboard opens.
+        await page.setViewportSize({width, height: 430})
+        await code.focus()
+        await expect(code).toBeInViewport({ratio: 1})
+        await expect(action).toBeInViewport({ratio: 1})
+        await expect(page.locator('#cauldron > g').first()).toBeInViewport({ratio: 1})
+      }
+      await code.fill(randomBytes(8).toString('hex'))
+      await code.press('Enter')
       await expect(page.getByRole('article')).toBeVisible()
-      if (scale === 1) await expect(action).toBeInViewport({ ratio: 1 })
-      await action.focus()
+      await expect(page.locator('.landscape')).toHaveAttribute('data-phase','settled')
+      expect(await page.evaluate(() => document.getAnimations().length)).toEqual(0)
+      const view = page.getByRole('button', { name: 'View RSVP' })
+      await expect(view).toBeFocused()
+      await expect(view).toBeInViewport({ratio: 1})
       await page.keyboard.press('Enter')
+      await expect(page.locator('#reply-title')).toBeFocused()
+      await page.setViewportSize({width,height})
+      await page.keyboard.press('Tab')
+      await expect(page.locator('#guest-name')).toBeFocused()
       const yes = page.getByRole('radio', { name: 'Count me in' })
-      await expect(yes).toBeFocused()
+      await yes.focus()
       await expect(yes).not.toBeChecked()
       await page.keyboard.press('Space')
       await expect(yes).toBeChecked()
@@ -71,10 +95,11 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
   })
 }
 
-test('a slow illustration never blocks the response controls', async ({ page }) => {
-  await page.route('**/coliseum.svg', route => route.abort())
+test('unavailable card art does not block code entry', async ({ page }) => {
+  await page.route('**/mortarboard.svg', route => route.abort())
   await page.route('https://script.google.com/**', route => route.fulfill({ json: sample }))
-  await page.goto('./#invite=' + randomBytes(32).toString('base64url'))
+  await page.goto('./')
+  await page.getByLabel('Enter invitation code').fill(randomBytes(8).toString('hex'))
   await page.getByRole('button', { name: 'RSVP', exact: true }).click()
-  await expect(page.getByRole('radio').first()).toBeFocused()
+  await expect(page.locator('#rsvp')).toBeVisible()
 })

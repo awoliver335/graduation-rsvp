@@ -1,13 +1,6 @@
-import { readResponse, requestBody, type RequestGuest } from './protocol'
+import { readResponse, requestBody, type RequestGuest } from './protocol.ts'
 
-declare const __ENDPOINT__: string
-export const endpoint = __ENDPOINT__
-
-export const requestGuest: RequestGuest = async (credential, change) => {
-  if (import.meta.env.DEV) {
-    const { demo } = await import('./preview')
-    return demo(credential, change)
-  }
+export const googleRequest = (endpoint: string): RequestGuest => async (credential, change) => {
   if (!endpoint) return { ok: false, error: 'unavailable' }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20000)

@@ -3,8 +3,8 @@ import { FlagTriangleRight, GraduationCap, RefreshCw } from 'lucide-react'
 
 // To use a portrait, add it to public/ and change these two fields.
 const artwork = {
-  file: 'coliseum.svg',
-  description: 'A graduation cap above the Coliseum’s arches at sunset, framed by Los Angeles palms.',
+  file: 'mortarboard.svg',
+  description: 'A mortarboard in flight above a playbook drawn in gold.',
 }
 const scoutingReport = [
   ['Draft class', '2027'],

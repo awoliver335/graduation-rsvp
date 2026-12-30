@@ -1,0 +1,165 @@
+import { expect, test as base, type Page } from '@playwright/test'
+import { createTracker } from '../tests/backend-fixture.mjs'
+import { DEMO_CODES } from '../src/preview'
+
+const demoURL = 'http://127.0.0.1:4282/graduation-rsvp/'
+const localOrigin = new URL(demoURL).origin
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const codeInput = (page: Page) => page.getByLabel('Enter invitation code')
+const dinner = (page: Page) => page.getByRole('article', { name: /dinner/i })
+const party = (page: Page) => page.getByRole('article', { name: /party/i })
+const saved = (page: Page) => page.getByRole('heading', { name: 'RSVP saved' })
+
+async function respond(page: Page) {
+  await page.getByLabel('Full name', { exact: true }).fill('Sample Person')
+  await page.getByLabel('Email address').fill('sample@example.com')
+  await party(page).getByRole('radio', { name: 'Count me in' }).check()
+  await button(page, 'Save RSVP').click()
+}
+
+base.use({ reducedMotion: 'reduce' })
+
+// Even with a configured endpoint, the local adapter must stay entirely local.
+const test = base.extend({
+  page: async ({ page }, use) => {
+    const external = new Set<string>()
+    await page.context().route('**/*', route => {
+      const { origin } = new URL(route.request().url())
+      if (origin === localOrigin) return route.continue()
+      external.add(origin)
+      return route.abort()
+    })
+    await use(page)
+    expect([...external]).toEqual([])
+  },
+})
+
+test('only two sample buttons, each opening its own blank invitation', async ({ page }) => {
+  await page.goto(demoURL)
+  await expect(codeInput(page)).toBeVisible()
+  await expect(page.locator('.samples button')).toHaveCount(2)
+  await expect(button(page, 'Friday sample')).toHaveAttribute('title', DEMO_CODES.Friday)
+  await expect(button(page, 'Saturday sample')).toHaveAttribute('title', DEMO_CODES.Saturday)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await button(page, 'Friday sample').click()
+  await expect(button(page, 'View RSVP')).toBeFocused()
+  await expect(page.getByRole('article', { name: /ceremony/i })).toBeVisible()
+  await expect(dinner(page)).toBeVisible()
+  await expect(party(page)).toHaveCount(0)
+  await page.getByLabel('Full name').fill('Sample Person')
+  await button(page, 'Switch invitation').click()
+  await expect(codeInput(page)).toHaveValue('')
+  await button(page, 'Saturday sample').click()
+  await expect(party(page)).toBeVisible()
+  await expect(dinner(page)).toHaveCount(0)
+  await expect(page.getByLabel('Full name')).toHaveValue('')
+})
+
+test('manual entry handles pasted variants, ignores legacy links and rejects group labels', async ({ page }) => {
+  await page.goto(demoURL + '#invite=ignored')
+  await expect(codeInput(page)).toHaveValue('')
+  await expect(page).toHaveURL(demoURL)
+  await codeInput(page).fill('Friday')
+  await codeInput(page).press('Enter')
+  await expect(page.getByRole('alert')).toContainText('Choose a sample')
+  await expect(page.locator('#rsvp')).toHaveCount(0)
+  await expect(button(page, 'Continue to RSVP')).toHaveCount(0)
+
+  for (const [group, code] of Object.entries(DEMO_CODES)) {
+    await codeInput(page).fill('  ' + code.toLowerCase().replace('-', ' – ') + '  ')
+    await codeInput(page).press('Enter')
+    await expect(page.locator('#rsvp')).toBeVisible()
+    await expect(dinner(page)).toHaveCount(group === 'Friday' ? 1 : 0)
+    await expect(party(page)).toHaveCount(group === 'Saturday' ? 1 : 0)
+    await button(page, 'Enter another code').click()
+    await expect(codeInput(page)).toHaveValue('')
+  }
+})
+
+test('edits only with the original session, duplicate refusal and reset without touching other storage', async ({ page }) => {
+  await page.goto(demoURL)
+  await page.evaluate(() => sessionStorage.setItem('unrelated', 'keep'))
+  await button(page, 'Saturday sample').click()
+  await respond(page)
+  await expect(saved(page)).toBeVisible()
+  await expect(party(page)).toContainText('Confirmed · 1 attending')
+  await button(page, 'Edit my RSVP').click()
+  await button(page, 'Add one guest').click()
+  await page.getByLabel('Companion’s full name').fill('Another Sample')
+  await button(page, 'Save RSVP').click()
+  await expect(party(page)).toContainText('Confirmed · 2 attending')
+
+  await button(page, 'Switch invitation').click()
+  await button(page, 'Saturday sample').click()
+  await expect(page.getByLabel('Email address')).toHaveValue('')
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0)
+  await respond(page)
+  await expect(page.getByRole('alert')).toContainText('contact Austin')
+  await expect(saved(page)).toHaveCount(0)
+  await button(page, 'Reset demo').click()
+  await button(page, 'Saturday sample').click()
+  await respond(page)
+  await expect(saved(page)).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('unrelated'))).toBe('keep')
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('sample@example.com')
+})
+
+test('the sample tracker works with tab storage blocked and starts fresh on reload', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      get() { throw new DOMException('Storage disabled', 'SecurityError') },
+    })
+  })
+  await page.goto(demoURL)
+  for (let n = 0; n < 2; n++) {
+    await button(page, 'Saturday sample').click()
+    await respond(page)
+    await expect(saved(page)).toBeVisible()
+    if (!n) await page.reload()
+  }
+})
+
+base('Sheet mode requires explicit opt-in, rejects fake hosts, isolates samples and disconnects on reload', async ({ page }) => {
+  const tracker = createTracker()
+  const code = tracker.codes.Saturday
+  const endpoint = 'https://script.google.com/macros/s/fake-owner-deployment/exec'
+  const seen: string[] = []
+  await page.route('**/*', async route => {
+    const request = route.request()
+    if (new URL(request.url()).origin === localOrigin) return route.continue()
+    expect(request.url() === endpoint).toBe(true)
+    expect(request.method()).toBe('POST')
+    const fields = Object.fromEntries(new URLSearchParams(request.postData() || ''))
+    expect(fields.credential === code).toBe(true)
+    seen.push(fields.action)
+    await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: tracker.post(fields) })
+  })
+  await page.goto(demoURL)
+  await codeInput(page).fill(code)
+  await button(page, 'RSVP').click()
+  await expect(page.getByRole('alert')).toContainText('Google Sheet mode')
+  await page.getByText('Use Google Sheet codes').click()
+  const url = page.getByLabel('Apps Script web app URL')
+  await url.fill('https://script.google.com.example.org/macros/s/fake/exec')
+  await button(page, 'Use my Google Sheet').click()
+  await expect(page.getByText(/ending in \/exec/)).toBeVisible()
+  await url.fill(endpoint)
+  await button(page, 'Use my Google Sheet').click()
+  await expect(codeInput(page)).toHaveValue('')
+  await expect(button(page, 'Friday sample')).toHaveCount(0)
+  await expect(button(page, 'Back to demo')).toBeVisible()
+  expect(seen).toEqual([])
+  await codeInput(page).fill(code)
+  await button(page, 'RSVP').click()
+  await expect(party(page)).toBeVisible()
+  await expect(button(page, 'Reset demo')).toHaveCount(0)
+  await respond(page)
+  await expect(saved(page)).toBeVisible()
+  await page.reload()
+  await expect(button(page, 'Saturday sample')).toBeVisible()
+  await button(page, 'Saturday sample').click()
+  await respond(page)
+  await expect(saved(page)).toBeVisible()
+  expect(seen).toEqual(['lookup', 'save'])
+  expect((tracker.data as Record<string, unknown[][]>).RSVPs).toHaveLength(2)
+})

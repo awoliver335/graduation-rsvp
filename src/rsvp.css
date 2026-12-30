@@ -1,0 +1,215 @@
+.rsvp {
+  width: min(944px, 92%);
+  margin-inline: auto;
+  padding-block: clamp(28px, 4vw, 54px);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  container: reply / inline-size;
+}
+.rsvp .reply-header, .rsvp .reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+}
+.rsvp .reply-header { justify-content: space-between; margin-bottom: 22px }
+.rsvp-heading {
+  font: 400 clamp(2.5rem, 6vw, 4rem)/1.12 var(--display);
+  text-transform: uppercase;
+  color: var(--red);
+  text-wrap: balance;
+  scroll-margin-top: 30px;
+}
+.rsvp .test-mode {
+  background: var(--gold);
+  padding: .35em .8em;
+  color: var(--ink);
+  font-size: .85rem;
+  font-weight: 750;
+  border: 1px solid;
+  border-radius: 3px;
+}
+.rsvp fieldset, .rsvp legend { padding: 0; border: 0; min-width: 0; margin: 0 }
+.rsvp fieldset { width: 100% }
+.rsvp legend, .rsvp label { font-weight: 750 }
+.rsvp .respondent {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+  margin-bottom: 18px;
+}
+.rsvp .count-children { grid-column: 1/-1; font-size: .94rem; color: var(--soft) }
+.rsvp .person-field input, .rsvp textarea, .rsvp .stepper input {
+  background: #fffdf6;
+  border: 1px solid #796858;
+  margin-top: 6px;
+  padding: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 6px;
+  display: block;
+  resize: vertical;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.rsvp .person-field input:read-only { background: #ecdfca; color: var(--soft) }
+.rsvp .person-field [aria-invalid=true], .rsvp .stepper [aria-invalid=true] {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+.rsvp .field-error {
+  font-size: .94rem;
+  font-weight: 650;
+  display: block;
+  color: var(--red);
+  margin-top: 6px;
+}
+.rsvp .stub {
+  border: 1px solid var(--ink);
+  border-radius: 9px;
+  display: grid;
+  grid-template-columns: clamp(110px, 15cqw, 145px) minmax(0, 1fr) minmax(320px, 43%);
+  align-items: center;
+  background: #fffdf6;
+  box-shadow: 0 3px 0 #39220920;
+  margin-bottom: 22px;
+  scroll-margin-block: 40px;
+}
+.rsvp .date-block {
+  align-self: stretch;
+  display: grid;
+  place-content: center;
+  min-height: 150px;
+  padding: 18px 8px;
+  background: var(--red);
+  color: var(--paper);
+  text-align: center;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-size: .84rem;
+  border-radius: 8px 0 0 8px;
+}
+.rsvp .date-block b {
+  display: block;
+  font: 400 2.25rem/1.35 var(--display);
+  color: var(--gold);
+  letter-spacing: 0;
+}
+.rsvp .event-info, .rsvp .response { padding: clamp(16px, 2.6cqw, 24px); min-width: 0 }
+.rsvp .event-info p, .rsvp .response p { margin-top: 6px; white-space: pre-line }
+.rsvp .event-info { font-size: .95rem; line-height: 1.36 }
+.rsvp .event-info h3 { line-height: 1.15; font-size: 1.45rem; letter-spacing: -.03em }
+.rsvp .event-time { font-weight: 700 }
+.rsvp .event-info .venue { color: var(--red); font-size: 1.15rem; font-weight: 800; margin-top: 10px }
+.rsvp .ceremony-note { color: var(--soft); font-size: .9rem }
+.rsvp .deadline { color: var(--red); font-size: .91rem; font-weight: 650 }
+.rsvp .response {
+  border-left: 2px dashed var(--line);
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+}
+.rsvp .choices { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px }
+.rsvp .choices label { position: relative; display: grid }
+.rsvp .choices input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer }
+.rsvp .choices span {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  border: 1px solid #766354;
+  border-radius: 6px;
+  padding: 7px 5px;
+  line-height: 1.2;
+  font-size: .94rem;
+  transition: color .16s, background .16s;
+}
+.rsvp .choices svg { width: 17px; height: 17px; flex: none }
+.rsvp .choices input:enabled:hover + span { border-color: var(--red); color: var(--red); background: var(--paper) }
+.rsvp .choices input:checked + span, .rsvp .choices input:checked:hover + span { color: white; background: var(--red); border-color: var(--red) }
+.rsvp .choices input:disabled { cursor: default }
+.rsvp .choices input:disabled + span { opacity: .63 }
+.rsvp .choices input:focus-visible + span { outline: 3px solid #145e91; outline-offset: 3px }
+.rsvp .guests, .rsvp .response .person-field { margin-top: 16px; font-size: .94rem }
+.rsvp .guests small { display: block; color: var(--soft); font-size: .9rem; margin-top: 6px }
+.rsvp .stepper { display: flex; gap: 8px; align-items: center; margin-top: 8px }
+.rsvp .stepper button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid #8a7969;
+}
+.rsvp .stepper button:enabled:hover { border-color: var(--ink); background: var(--gold) }
+.rsvp .stepper input {
+  appearance: textfield;
+  text-align: center;
+  width: 5em;
+  font-weight: 750;
+  font-size: 1.08rem;
+  padding: 8px 2px;
+  margin: 0;
+}
+.rsvp .stepper input::-webkit-inner-spin-button,
+.rsvp .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }
+.rsvp .thanks { font-size: 1.25rem; font-weight: 650; margin: 0 0 22px }
+.rsvp .note { display: block; padding-top: 4px }
+.rsvp .note small { font-size: .94rem; font-weight: 500 }
+.rsvp .privacy {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 24px;
+  font-size: .94rem;
+  color: var(--soft);
+}
+.rsvp .privacy svg { flex: 0 0 17px; height: 20px }
+.rsvp .confirmed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--gold);
+  border: 1px solid var(--ink);
+  padding: 7px 12px;
+  border-radius: 4px;
+}
+.rsvp .confirmed svg { width: 20px }
+.rsvp .calendar { display: flex; flex-wrap: wrap; column-gap: 15px }
+.rsvp .calendar a, .rsvp .event-info a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: .91rem;
+  padding: 4px 0;
+  max-width: 100%;
+}
+.rsvp .reply-actions .reset { text-decoration: underline; text-underline-offset: 4px; color: var(--red) }
+.rsvp .contact { margin: 18px 0 0; color: var(--soft); font-size: .92rem }
+@container reply (max-width: 730px) {
+  .rsvp .stub { grid-template-columns: minmax(96px, 25%) minmax(0, 1fr) }
+  .rsvp .date-block { min-height: auto; border-radius: 8px 0 0; padding: 12px 5px; font-size: .76rem }
+  .rsvp .date-block b { font-size: 1.8rem }
+  .rsvp .response { grid-column: 1 / -1; border: 0; border-top: 2px dashed var(--line) }
+  .rsvp .event-info h3 { font-size: 1.23rem }
+}
+@container reply (max-width: 500px) {
+  .rsvp .respondent { grid-template-columns: 100%; gap: 12px }
+  .rsvp .choices span { font-size: .89rem }
+  .rsvp .reply-actions button { width: 100% }
+  .rsvp .reply-actions { gap: 8px }
+  .rsvp .contact { text-align: center; margin-top: 4px }
+}
+@container reply (max-width: 342px) {
+  .rsvp .response, .rsvp .event-info { padding: 14px 11px }
+  .rsvp .choices svg { display: none }
+}

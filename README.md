@@ -1,47 +1,71 @@
 # Austin’s Graduation Weekend
 
-GitHub Pages serves the public announcement. The private **USC_Graduation_and_Party** spreadsheet controls invitations, event details and replies. Only the owner needs a Google account. Keep the Sheet and its bound script private. Anyone with a household’s link, QR or code can view and edit that RSVP.
+[The public site](https://awoliver335.github.io/graduation-rsvp/) has one address and one QR. The private **USC_Graduation_and_Party** Sheet and its bound Apps Script control event access and replies. Guests can respond signed out.
 
-## 1. Install the tracker
+| Owner label | Events unlocked | Guest counts |
+| --- | --- | --- |
+| Friday | Ceremony and dinner, answered independently | Ceremony follows the optional host limit. Dinner allows one or two. |
+| Saturday | Party | One or two. |
 
-1. Open the existing Sheet as its individual owner. Choose **Extensions → Apps Script**.
-2. Replace the starter function in [Code.gs](google-apps-script/Code.gs) with the entire linked file. Use **+ → HTML** twice, naming the files `Guest` and `Print`. Paste [Guest.html](google-apps-script/Guest.html) and [Print.html](google-apps-script/Print.html) into the matching files, replacing each template. All dependencies are included.
-3. Save the project, reload the spreadsheet and select **Graduation → Set up tracker**. Review the authorization request as owner. If prompted, run the menu item again after granting access. Setup can be repeated. Resolve any header conflict before retrying. Keep the script properties intact so existing links continue working.
-4. Edit the gold columns on **Events**. For each fixed event ID, put the planned title and date in **Title** and **Date** (`YYYY-MM-DD`). Enter **Start** and **End** as same-day 24-hour times (`HH:mm`). Use **Private notes** for tentative plans. Enter the venue, address and optional guest instructions in their own fields.
-5. Check **Date confirmed**, **Time confirmed** and **Location confirmed** independently as details become ready to share. Leave **RSVP cutoff** blank unless you want replies to close at a specific minute (`YYYY-MM-DD HH:mm`). Times and deadlines use Los Angeles time. Guests see changes on their next lookup, with no rebuild or reprint.
+Counts include the respondent and children. Dinner and party require a companion’s full name for two attendees. A ceremony response helps Austin plan and does not reserve a USC seat.
 
-## 2. Connect Google and GitHub
+## Review locally
 
-1. In Apps Script choose **Deploy → New deployment → Select type → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Deploy and copy the web app URL ending in `/exec`. A `/dev` link is for editors. If anonymous access is unavailable, check your account’s Workspace restrictions before inviting anyone. [Google’s web app guide](https://developers.google.com/apps-script/guides/web)
-2. With this project on `main` in `awoliver335/graduation-rsvp`, open **Settings → Secrets and variables → Actions → Variables → New repository variable**. Name it `VITE_APPS_SCRIPT_URL` and paste the URL in the form `https://script.google.com/macros/s/DEPLOYMENT_ID/exec`. This public endpoint is the only variable. Keep spreadsheet IDs, keys, guest details, QR labels and the original brief out of Git. [GitHub variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
-3. Under **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**. Then choose **Actions → Deploy graduation site → Run workflow → main**. The [workflow](.github/workflows/deploy.yml) tests pull requests. Main pushes and manual runs on main publish only `dist/` after tests pass. A missing URL skips publishing and an invalid URL stops the build. [GitHub Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+Use Node.js 24. Run `npm ci` for first setup or a changed lockfile. Start the local server with `npm run demo` or `npm run dev`. Open the printed address under `/graduation-rsvp/`. Try **Friday sample** or **Saturday sample**, save a fictional reply, and use **Reset demo** to start over.
 
-## 3. Check the live site before printing
+On Windows, stop the project’s demo, dev and preview servers with **Ctrl+C** before `npm ci`. Vite can lock Rolldown files and interrupt an install with `EPERM`. If Vite or `jsqr` is missing afterward, stop those servers and repeat `npm ci`.
 
-Use **Graduation → Add test households**, then **Graduation → View & print invitations**. Verify the destination is [the intended Pages address](https://awoliver335.github.io/graduation-rsvp/). Print a test sheet. In signed-out phone and desktop browsers, check the following.
+- `npm run build:guest` regenerates the bundled Google backup from source. Run it after changes to shared UI, artwork or guest logic. Verify with `npm run build:guest -- --check`.
+- `npm test` checks the backend against simulated Sheets services, plus calendar and QR behavior.
+- `npx playwright install chromium webkit` then `npm run test:e2e` exercises browser flows with simulated requests.
+- `npm run build` then `npm run preview` serves the static build without sample tools. A configured production endpoint can make real writes.
 
-- Scan a personal QR, then try the generic QR with a printed code. Only the personal QR should open the invitation directly. Confirm that a wrong code reveals no events and that each single-event household sees only its own event.
-- For the household invited to both, accept dinner for **2** and decline the party. Save, reopen the link, choose **Edit RSVP** and change the party to **3**. Verify one row in **RSVPs**, the same first response time, and increases of **2** and **3** in **Summary → Confirmed people**. A private note should stay in the Sheet and remain hidden on return.
-- Test the Google backup by loading the public page, going offline and submitting a test code. Reconnect, then choose **Continue to RSVP**. On Google’s domain check the saved choices before submitting anything else. Verify the Sheet after saving. If Google asks guests to sign in, recheck the web app’s access setting.
-- Select a test row in **Guest List** and use **Graduation → Replace selected link**. Check the old link and code both fail and the replacement retains the RSVP. Finish with **Graduation → Remove test households** to clear only tagged test data.
+Review the [desktop](docs/screenshots/desktop.png), [phone](docs/screenshots/mobile.png), [form](docs/screenshots/rsvp.png) and [receipt](docs/screenshots/receipt.png) screenshots. Watch the torch animation on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). Local checks cannot verify live Google permissions or cross-origin responses.
 
-## 4. Manage the guest list
+To refresh the review media, run `node scripts/screenshots.mjs` for stills and `node scripts/screenshots.mjs --video` for silent recordings. The second command needs a local FFmpeg executable on PATH or in `FFMPEG_PATH`. Both commands use a fixed preview clock and fictional data, and block external requests. The live countdown uses the current clock and the Pacific graduation time.
 
-Enter one row per household in **Guest List**. Fill **Household**, **Dinner Seats** and **Party Seats**. Use whole numbers from 0 to 999, including the respondent. Enter 0 for an uninvited event. Run **Graduation → Prepare invitations** after additions or changes. Sort entire rows, leave IDs untouched and let the script manage **RSVPs** and **Summary**.
+## Upgrade after approval
 
-Use **View & print invitations** to select households, copy individual links or print labels. Keep each code with its household. **Change invitation URL** changes the destination for future prints. To pause access, uncheck **Active** and prepare again. Use **Replace selected link** if a credential leaks. If a seat reduction conflicts with a reply, restore the previous allowance and resolve the change with the guest before retrying.
+Plan a quiet cutover. The old website and new backend use different protocols. Keep the review branch off `main` until Google is ready because a push to `main` can deploy Pages automatically.
 
-## Updates and local preview
+1. **Preserve the current state.** As the Sheet’s owner, name the current version in its version history. Record the current web app version, Pages commit and deployment URL privately. Keep the Sheet, all backups and Script Properties private. Keep real codes, guest details, private logistics and the setup file out of Git.
+2. **Replace the three bound files.** Open **Extensions → Apps Script** in the existing Sheet. Replace [Code.gs](google-apps-script/Code.gs), [Guest.html](google-apps-script/Guest.html) and [Print.html](google-apps-script/Print.html) in full. For first setup, add the two HTML files as `Guest` and `Print`. Save and reload the spreadsheet.
+3. **Update the web app.** Choose **Deploy → Manage deployments**, select the existing web app, then **Edit → Version → New version → Deploy**. This [preserves its URL](https://developers.google.com/apps-script/concepts/deployments) and stops the old guest handler from writing during migration. For a first deployment only, use **Deploy → New deployment → Web app**. Use **Execute as Me** with **Anyone** access. Save the production `/exec` URL. [Google’s web app guide](https://developers.google.com/apps-script/guides/web)
+4. **Review the migration.** Choose **Graduation → Set up shared RSVPs**, authorize as owner and read the preview before confirming. Resolve any schema conflict before retrying. Dated backups preserve old tabs. The original Guest List remains archived. Legacy replies stay out of the new totals. If any need reconciliation, compare the backups with actual guest requests, confirm missing identities with guests and rerun setup to acknowledge completion before going Live. Never infer emails or merge by name.
+5. **Check the mode.** First setup starts in **Test** at **Events!T2**. Repeating setup preserves the current setting. Test replies use the same two codes and have separate totals. Avoid switching an active tracker to Test while guests are responding.
 
-For Apps Script changes, paste the updated files and save. Choose **Deploy → Manage deployments**, select the existing web app, then **Edit → Version → New version → Deploy**. This [keeps the same URL](https://developers.google.com/apps-script/concepts/deployments). Recheck the signed-out flow.
+## Configure the private Sheet
 
-For local development with Node.js 24, run `npm ci` then `npm run dev`. Open the printed local URL under `/graduation-rsvp/`. Use the fictional codes `DEMO-BOTH`, `DEMO-DINNER`, `DEMO-PARTY` or `DEMO-CLOSED`. Local replies stay in the current browser tab and never reach Google. Use a fresh tab to start over.
+Match rows by Event ID, regardless of sort order. The separate private file `.local/Events-private.tsv` has three rows without headers. On a fresh tracker with blank event details, paste values into **Events!A2:R4**. On an existing tracker, update **A–G** and the ceremony arrival in **R** for the matching rows. Keep **H–L** and **P–Q** intact to preserve instructions, deadlines, private notes and limits. Review the three confirmation checkboxes in **M–O** before accepting guests.
 
-To replace the illustration, add a portrait in `public/` and change the filename and description in [Card.tsx](src/Card.tsx). Edit or remove the scouting report entries there. Run `node scripts/screenshots.mjs` after installing the browser tools to refresh the generic social preview and fictional screenshots.
+| Events columns | Owner settings |
+| --- | --- |
+| A–E | Keep IDs `ceremony`, `dinner`, `party`. Set title, date (`YYYY-MM-DD`), start and end (`HH:mm`). Dinner end may stay blank. |
+| F–J | Venue, address, directions, parking and accessibility details |
+| K–L | Optional cutoff (`YYYY-MM-DD HH:mm`) and private notes. Use Los Angeles time throughout. |
+| M–O | Independent date, time and location confirmation checkboxes |
+| P–R | Optional total capacity per event. The ceremony alone supports an optional per-reply limit and arrival instructions. |
 
-- `npm test` runs local unit and simulated spreadsheet tests.
-- `npx playwright install chromium webkit` then `npm run test:e2e` runs browser tests with mocked requests.
-- `npm run build` then `npm run preview` serves the production build without the demo adapter.
-- `npm run build:guest` regenerates the bundled `Guest.html` after edits to shared guest code.
+Leave unspecified limits and cutoffs blank. Confirmed addresses enable maps. A Yes with a confirmed date and both times enables calendars. Ceremony arrival instructions follow the time confirmation flag. Sheet edits apply at the next code check.
 
-See the [desktop](docs/screenshots/desktop.png), [mobile](docs/screenshots/mobile.png), [personal invitation](docs/screenshots/invitation.png), [RSVP](docs/screenshots/rsvp.png) and [receipt](docs/screenshots/receipt.png) previews. Local tests and previews cannot verify a live Google deployment.
+Use the built-in filters to sort events and replies. The Events filter keeps **T2** fixed. The RSVPs filter keeps hidden revision and validation fields with each response. In **Summary**, check the mode at A9–B9, event totals in A–G and distinct email counts in I–L. Test rows are highlighted separately.
+
+Choose **Graduation → Manage invitation codes**. Enter or generate two distinct codes. Use 6–32 letters or digits. Day names are reserved. Case, spaces and hyphens are ignored. Use **Show** to save the values privately before confirming. Only keyed digests are retained. To rotate one, leave the other field empty. Rotation disables the previous value and keeps responses. The guest flow stays closed until both codes and required event settings exist.
+
+**Anyone who receives a shared code can see its events and submit with a new email.** The code does not prove identity. A lookup always opens a blank form. One normalized email can submit once per group. Trim and lowercase the address, preserving dots and tags.
+
+## Release and verify
+
+Both jobs in the [workflow](.github/workflows/deploy.yml) use [GitHub-hosted runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners). A “waiting for a runner” message means the job is queued. No local runner setup is needed.
+
+1. While in Test, optionally choose **Use Google Sheet codes** in the local demo and enter the production web app URL. This mode writes to the actual Sheet. Use fictional data.
+2. In the repository’s **Settings → Secrets and variables → Actions → Variables**, set [the repository variable](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables) `VITE_APPS_SCRIPT_URL` to the public `/exec` address. Under **Settings → Pages**, select [GitHub Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). After approval, release the reviewed commit on `main`. A push or manual **Actions → Deploy graduation site → Run workflow → main** publishes only `dist/` after checks. Pull requests only test. A missing URL skips deployment.
+3. Test the actual Pages origin signed out on desktop and mobile. A wrong entry should leave the cauldron dark. On Friday, save ceremony **3** and dinner **2** with a companion. Choose **Enter another code** and save party **2** with the same email. Use **Edit my RSVP** to change party to **1**. Verify two rows, one distinct contact and test headcounts **3 / 2 / 1**. Check that a fresh session reveals no saved answers.
+4. Test the Google backup. Go offline before looking up a code, reconnect after the error and choose **Continue to RSVP**. Only `action=open` is posted to open the Google page. Check that the code field is blank and the cauldron dark. Enter the code again on Google and verify a fresh form opens. Save a test reply with a different email and check the Sheet.
+5. Use **Graduation → Clear test replies** and confirm. Verify live rows remain untouched, then explicitly switch **Events!T2** to **Live**. Choose **Graduation → Print site QR** and scan a proof. The QR must open only the public site. Add the appropriate code as text on the blank line.
+
+## Corrections and rollback
+
+The private edit credential exists only in the current session. Refreshing or entering another code ends edit access. For an uncertain save, retry the same operation if offered or contact Austin. To correct a reply, verify the request directly, select its row on **RSVPs**, choose **Graduation → Correct selected RSVP**, check the group and mode, then confirm. Corrections respect capacity and invalidate the previous guest edit session. Avoid hand-editing generated rows.
+
+For rollback, pause submissions and preserve all replies since the upgrade. Restore matching archived tab layouts, script source, deployed version and Pages commit together. Keep original Script Properties intact. Reconcile newer replies privately before reopening. Restoring the old public handler can reactivate its credentials. Prefer a forward fix if those credentials must remain retired.

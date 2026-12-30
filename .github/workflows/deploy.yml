@@ -57,7 +57,7 @@ jobs:
             grep -Fq "$VITE_APPS_SCRIPT_URL" dist/assets/*.js
           fi
           if [[ -n "$(find dist \( -type l -o -iname '*.gs' -o -iname '*.map' -o -iname 'Guest.html' -o -iname 'Print.html' \) -print -quit)" ]] ||
-             grep -rIqE 'DEMO-(BOTH|DINNER|PARTY|CLOSED)|SpreadsheetApp\.openById' dist; then
+             grep -rIqE 'SAMPLE-[AB]|Use Google Sheet codes|demo-tools|SpreadsheetApp\.openById' dist; then
             echo "::error::Found development data or non-public source in dist."
             exit 1
           fi

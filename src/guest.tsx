@@ -1,8 +1,6 @@
-import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Rsvp } from './Rsvp'
+import { App } from './App'
 import { readResponse, requestBody, type Reply, type RequestGuest } from './protocol'
-import { useInvitation } from './useInvitation'
 
 interface Runner {
   withSuccessHandler(fn: (reply: Reply) => void): Runner
@@ -20,18 +18,4 @@ const request: RequestGuest = (key, change) => new Promise<Reply>((resolve, reje
 }).then(readResponse)
 
 const root = document.getElementById('guest')!
-const key = root.dataset.key || ''
-root.removeAttribute('data-key')
-
-function Guest() {
-  const session = useInvitation(request)
-  useEffect(() => { void session.run(key) }, [])
-  return session.invitation
-    ? <Rsvp key={session.version} session={session} invitation={session.invitation} />
-    : <div className="loading">
-      <p role="status">{session.busy ? 'Checking your invitation…' : session.notice}</p>
-      {!session.busy && <button className="primary" onClick={() => session.run(key)}>Try again</button>}
-    </div>
-}
-
-createRoot(root).render(<Guest />)
+createRoot(root).render(<App request={request}/>)
