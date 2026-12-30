@@ -39,14 +39,14 @@ Before sharing, inspect the captures, test fixtures, generated HTML and `dist/` 
 
 ## Owner upgrade after approval
 
-**A working shared tracker needs two file updates and no migration.** Update Google first. Keep the review branch off `main` until Google is ready because a push to `main` can publish Pages automatically.
+**For the shared-code repair, follow the [short installation and rollback guide](docs/apps-script-repair.md).** The existing tracker needs two file updates and a new version of the existing Google web app. No migration, setup rerun or Pages release is required.
 
 1. **Protect existing replies.** Plan a quiet period with no guest submissions. As the owner, name the current version in the Sheet’s version history. Save the current script files privately. Record the deployed version, production `/exec` URL, Pages commit, mode and totals. Keep the original Sheet, Script Properties and all backups private.
 2. **Choose the files.** In the original Sheet open **Extensions → Apps Script**. Replace the contents of the files listed below from the same reviewed commit. Save and reload the Sheet.
 
    | Current tracker | Files to replace | Next step |
    | --- | --- | --- |
-   | Already uses two shared codes, Events, RSVPs and Summary | [Code.gs](google-apps-script/Code.gs) and [Guest.html](google-apps-script/Guest.html). Keep [Print.html](google-apps-script/Print.html) unchanged. | Redeploy. Keep existing codes, rows and settings. |
+   | Already uses the current shared tracker with Events, RSVPs and Summary | [Code.gs](google-apps-script/Code.gs) and [Print.html](google-apps-script/Print.html). The generated [Guest.html](google-apps-script/Guest.html) is unchanged by the repair. | Update the existing deployment before any code change. Keep codes, rows and settings. |
    | Still uses household assignments, or first installation | All three files above. Create missing HTML files as `Guest` and `Print`. | Redeploy, then follow setup below. |
 
 3. **Redeploy Google.** Choose **Deploy → Manage deployments**, select the existing web app, then **Edit → Version → New version → Deploy**. [Editing the deployment preserves its URL](https://developers.google.com/apps-script/concepts/deployments). For a first installation only, choose **Deploy → New deployment → Web app**. Verify **Execute as Me** and **Anyone** access. Save the production `/exec` URL. [Google’s web app guide](https://developers.google.com/apps-script/guides/web)
@@ -76,6 +76,8 @@ Use the built-in filters to sort events and replies. The Events filter keeps **T
 
 ### Configure or rotate codes
 
+The dialog shows the configured groups and the last confirmed revision from this version. A missing receipt triggers an automatic check of that request. **Check save status** repeats only the check. The dialog keeps the form intact until the outcome is known. Opening the dialog does not change either code.
+
 For first setup or a deliberate rotation, choose **Graduation → Manage invitation codes**. Enter or generate two distinct codes of 6–32 letters or digits. Friday and Saturday are reserved. Case, spaces and hyphens are ignored. Use **Show** to save the values privately before confirming. Only keyed digests are retained. To rotate one code, leave the other field empty. Rotation disables the previous value and keeps responses. The site stays closed until the owner configures both codes and required event settings.
 
 **Anyone who receives a shared code can see its events and submit with a new email.** The code does not prove identity. Never put it in a URL or QR. Each lookup opens a blank form. The tracker allows one response per email per group. It trims and lowercases addresses, preserving dots and tags.
@@ -99,6 +101,8 @@ Both jobs in the [workflow](.github/workflows/deploy.yml) use [GitHub-hosted run
 The private edit credential exists only in the current session. Refreshing or entering another code ends edit access. For an uncertain save, retry the same operation if offered or contact Austin. To correct a reply, verify the request directly, select its row on **RSVPs**, choose **Graduation → Correct selected RSVP**, check the group and mode, then confirm. Corrections respect capacity and invalidate the previous guest edit session. Avoid hand-editing generated rows.
 
 ## Roll back a release
+
+**After any code change with this repair, keep a version that reads `sharedCodes`.** An earlier version could reactivate retired codes or reject new ones. See [rollback limits](docs/apps-script-repair.md#rollback) before choosing a version. The general steps below apply only to compatible releases.
 
 1. Pause submissions. Save a private copy of the current tracker and identify every reply or correction since the upgrade. Keep the original Sheet and Script Properties intact.
 2. For a **previous shared version**, keep the current rows, codes and schema. Returning to a **household version** can reactivate old credentials. If necessary, preserve the new tabs and restore matching archived layouts and names before enabling the old handler. If old credentials must stay retired, fix the shared release instead.

@@ -18,13 +18,15 @@ const friday = () => ({
 const saturday = () => ({ ...friday(), group: 'Saturday', answers: [answer('party', 2, 'Alex Cohen')] })
 const edit = data => ({ ...data, requestId: randomUUID(), revision: data.revision + 1 })
 const codes = (t, friday, saturday = '', confirmed = true) =>
-  t.context.hostUpdate({ action: 'codes', confirmed, friday, saturday })
+  t.changeCodes(friday, saturday, confirmed)
 const select = (t, row) => {
   t.state.selection = t.book.getSheetByName('RSVPs').getRange(row, 1)
   t.context.correct_()
   return t.state.dialog.hostData
 }
-const correct = (t, record) => t.context.hostUpdate({ action: 'correct', confirmed: true, ...record })
+const correct = (t, record) => t.context.hostUpdate({
+  action: 'correct', confirmed: true, requestId: randomUUID(), epoch: t.state.dialog.hostData.epoch, ...record,
+})
 const clone = value => JSON.parse(JSON.stringify(value))
 const records = t => t.data.RSVPs.slice(1).filter(row => row[0])
 const totals = (t, mode = 'Test') => {
@@ -175,7 +177,9 @@ test('only a bound owner can perform administrative actions, with explicit confi
   t.context.print_()
   assert.deepEqual(clone(t.state.dialog.hostData), { mode: 'print', baseUrl: 'https://awoliver335.github.io/graduation-rsvp/' })
   t.context.codes_()
-  assert.deepEqual(clone(t.state.dialog.hostData), { mode: 'codes', fridaySet: true, saturdaySet: true })
+  assert.deepEqual(clone(t.state.dialog.hostData), {
+    mode: 'codes', fridaySet: true, saturdaySet: true, revision: 1, changedAt: '2030-01-19 18:00 PT', epoch: 0,
+  })
   const settings = structuredClone(t.props)
   t.state.dialog = null
   assert.equal(codes(t, randomUUID(), '', false).ok, false)

@@ -25,6 +25,9 @@ async function offerBackup(page: Page, group: 'Friday' | 'Saturday') {
   await page.exposeFunction('simulateScript', async (fields: Record<string, string>) => {
     calls.push('rpc-' + fields.action)
     if (fields.action === 'lookup') await lookup
+    // Web app callers have no bound Sheet UI and may be signed out.
+    tracker.state.active = false
+    tracker.state.user = ''
     const result = tracker.context.guestRequest(fields)
     if (fields.action === 'save') {
       saves.push(fields.payload)
@@ -149,7 +152,7 @@ test('backup rejects a rotated code, then accepts a fresh one without replaying 
   await codeBox(page).fill(code)
   await openBlankBackup(page, calls)
   const saturday = code + 'Z'
-  expect(tracker.context.hostUpdate({ action: 'codes', saturday, friday: '', confirmed: true }).ok).toBe(true)
+  expect(tracker.changeCodes('', saturday).ok).toBe(true)
   resumeLookup()
   await codeBox(page).fill(code)
   await button(page, 'RSVP').click()

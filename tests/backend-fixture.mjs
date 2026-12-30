@@ -109,9 +109,10 @@ function sheetMock(name, state, sheets) {
 
 export function createTracker(seed = true) {
   const props = {}
+  let sequence = 0
   const cache = new Map()
   const state = {
-    data: {}, writes: [], alerts: [], menu: new Map(), active: true, user: 'owner',
+    data: {}, writes: [], alerts: [], logs: [], menu: new Map(), active: true, user: 'owner',
     held: false, now: Date.parse('2030-01-20T02:00:00Z'), delays: [],
     zone: 'America/Los_Angeles', scriptZone: 'America/Los_Angeles',
   }
@@ -134,6 +135,7 @@ export function createTracker(seed = true) {
   const ui = {
     createMenu(label) { assert.equal(label, 'Graduation'); return menu },
     alert(...args) {
+      assert.ok(!state.held, 'a modal prompt must not suspend a locked operation')
       state.alerts.push(String(args.length > 1 ? args[1] : args[0]))
       if (args[2] === 'yes-no') return state.confirm ? state.confirm() : 'yes'
     },
@@ -143,6 +145,7 @@ export function createTracker(seed = true) {
     Button: { YES: 'yes', OK: 'ok' },
   }
   const context = createContext({
+    console: { error: text => state.logs.push(text) },
     Date: class Clock extends Date {
       constructor(...args) { super(...(args.length ? args : [state.now])) }
       static now() { return state.now }
@@ -159,6 +162,7 @@ export function createTracker(seed = true) {
     },
     Session: {
       getActiveUser: () => ({ getEmail: () => state.user }),
+      getEffectiveUser: () => book.getOwner(),
       getScriptTimeZone: () => state.scriptZone,
       getTemporaryActiveUserKey: () => state.visitor || '',
     },
@@ -175,7 +179,8 @@ export function createTracker(seed = true) {
       releaseLock() { assert.equal(state.held, true); state.held = false },
     }) },
     Utilities: {
-      Charset: { UTF_8: 'utf8' }, getUuid: randomUUID, formatDate, parseDate,
+      Charset: { UTF_8: 'utf8' }, formatDate, parseDate,
+      getUuid: () => '00000000-0000-4000-8000-' + String(++sequence).padStart(12, '0'),
       sleep(ms) { assert.ok(!state.held); state.delays.push(ms) },
       computeHmacSha256Signature: (message, key) =>
         Array.from(new Int8Array(createHmac('sha256', key).update(message).digest())),
@@ -201,6 +206,12 @@ export function createTracker(seed = true) {
   }
   // Disposable owner codes. The test suite never loads a deployed configuration.
   const codes = { Friday: randomBytes(6).toString('hex'), Saturday: randomBytes(6).toString('hex') }
+  function changeCodes(friday, saturday = '', confirmed = true) {
+    return context.hostUpdate({
+      action: 'codes', friday, saturday, confirmed, requestId: randomUUID(),
+      epoch: Number(props.hostEpoch || 0), revision: props.sharedCodes ? JSON.parse(props.sharedCodes).revision : 0,
+    })
+  }
   function configure() {
     const samples = [
       ['2031-09-05', '13:00', '15:00'],
@@ -212,10 +223,10 @@ export function createTracker(seed = true) {
         2: date, 3: start, 4: end, 12: true, 13: true, 14: false,
       })
     })
-    const result = context.hostUpdate({
-      action: 'codes', friday: codes.Friday, saturday: codes.Saturday, confirmed: true,
-    })
-    assert.ok(result.ok, result.message)
+    if (!props.sharedCodes) {
+      const result = changeCodes(codes.Friday, codes.Saturday)
+      assert.ok(result.ok, result.message)
+    }
   }
   if (seed) {
     context.setup_()
@@ -223,5 +234,5 @@ export function createTracker(seed = true) {
     configure()
     state.writes = []
   }
-  return { state, data: state.data, cache, props, context, book, post, codes, configure }
+  return { state, data: state.data, cache, props, context, book, post, codes, configure, changeCodes }
 }

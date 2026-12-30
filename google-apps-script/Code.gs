@@ -48,8 +48,29 @@ function onOpen() {
     .addToUi();
 }
 
-function check_(condition, message) {
-  if (!condition) throw new Error(message || 'Review the tracker settings and response columns.');
+// Only messages authored here may cross the dialog boundary. Google exceptions
+// may contain private cell contents, account names or service identifiers.
+class TrackerError_ extends Error {
+  constructor(message, category) {
+    super(message || 'Review the tracker settings and response columns.');
+    this.category = category || 'validation';
+  }
+}
+
+function check_(condition, message, category) {
+  if (!condition) throw new TrackerError_(message, category);
+}
+
+function ownerFailure_(err, stage, uncertain) {
+  if (err instanceof TrackerError_ && !uncertain) {
+    return { ok: false, error: err.category, message: err.message };
+  }
+  const category = uncertain ? 'uncertain' : 'unavailable';
+  let correlationId;
+  try { correlationId = Utilities.getUuid(); } catch (_) { correlationId = String(Date.now()); }
+  console.error(JSON.stringify({ stage, category, correlationId }));
+  const message = uncertain ? 'Save not confirmed.' : 'The tracker is temporarily unavailable.';
+  return { ok: false, error: category, message: message + ' Reference ' + correlationId + '.' };
 }
 
 function error_(error) {
@@ -67,13 +88,21 @@ function owner_(setup) {
   // original bound spreadsheet can open or submit an administrative dialog.
   const book = SpreadsheetApp.getActiveSpreadsheet();
   const owner = book && book.getOwner();
-  const active = Session.getActiveUser().getEmail();
-  check_(owner && active && owner.getEmail() === active, 'Open the original spreadsheet as its owner.');
+  const user = owner && Session.getActiveUser();
+  const active = user && user.getEmail();
+  const denied = 'Owner access required. Open the original spreadsheet as its owner.';
+  check_(active && active.trim() && owner.getEmail() === active, denied, 'access');
   const props = PropertiesService.getScriptProperties();
   const settings = props.getProperties();
-  check_((setup && !settings.trackerId) || settings.trackerId === book.getId(),
-    'Run Set up shared RSVPs in the original file.');
-  check_(setup || (settings.sharedReady === 'yes' && settings.sharedKey), 'Run Set up shared RSVPs first.');
+  const existing = ['sharedReady', 'sharedKey', 'sharedCodes', 'fridayHash', 'saturdayHash']
+    .some(key => settings[key] !== undefined);
+  if (settings.trackerId) check_(settings.trackerId === book.getId(), denied, 'access');
+  else check_(setup && !existing, existing ? 'The original tracker binding is missing.' :
+    'Run Set up shared RSVPs first.', 'setup');
+  if (!setup || existing) {
+    check_(settings.sharedKey && settings.sharedKey.trim() && (setup || settings.sharedReady === 'yes'),
+      'Shared RSVP setup is incomplete. The original tracker settings are required.', 'setup');
+  }
   return { book, props, settings };
 }
 
@@ -84,7 +113,7 @@ function command_(handler, setup) {
     const result = handler(owner_(setup), ui);
     if (result) ui.alert(result.error === 'busy' ? 'The tracker is busy. Try again.' : result);
   } catch (err) {
-    ui.alert('Graduation', err.message, ui.ButtonSet.OK);
+    ui.alert('Graduation', ownerFailure_(err, 'menu', false).message, ui.ButtonSet.OK);
   }
 }
 
@@ -140,7 +169,8 @@ function plan_(book, settings) {
       }
       if (name === SUMMARY_) check_(matches_(CONTACTS_, header.slice(8)), 'Review Summary I1:L1.');
     } else {
-      check_(matches_(LEGACY_[name], header) && !(name === EVENTS_ && header[19] === 'Mode'),
+      check_(settings.sharedReady !== 'yes' && matches_(LEGACY_[name], header) &&
+        !(name === EVENTS_ && header[19] === 'Mode'),
         'Header conflict in ' + name + '. Restore its headers or move unrelated data before setup.');
       plan.legacy.push(name);
       if (name === RESPONSES_ && sheet.getLastRow() > 1) {
@@ -391,6 +421,37 @@ function normalize_(input) {
   return code === 'FRIDAY' || code === 'SATURDAY' ? '' : code;
 }
 
+function requestId_(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function pairProof_(settings, pair) {
+  return digest_(settings.sharedKey, 'invitation-pair', JSON.stringify([
+    settings.trackerId, pair.revision, pair.requestId, pair.changedAt, pair.fridayHash, pair.saturdayHash
+  ]));
+}
+
+// Existing installs need no migration. Once the first change is committed, one
+// property is the sole authority for both groups and the matching receipt.
+function codePair_(settings) {
+  const invalid = 'The invitation settings are incomplete. No codes were changed.';
+  const hash = value => typeof value === 'string' && /^v2:[A-Za-z0-9_-]{43}$/.test(value);
+  if (settings.sharedCodes === undefined) {
+    const { fridayHash, saturdayHash } = settings;
+    check_((!fridayHash || hash(fridayHash)) && (!saturdayHash || hash(saturdayHash)) &&
+      (!fridayHash || fridayHash !== saturdayHash), invalid, 'setup');
+    return { fridayHash, saturdayHash, revision: 0, changedAt: '' };
+  }
+  let pair;
+  try { pair = JSON.parse(settings.sharedCodes); } catch (_) { /* reject below */ }
+  check_(fields_(pair, ['fridayHash', 'saturdayHash', 'revision', 'requestId', 'changedAt', 'proof']) &&
+    hash(pair.fridayHash) && hash(pair.saturdayHash) && pair.fridayHash !== pair.saturdayHash &&
+    whole_(pair.revision) && pair.revision > 0 && requestId_(pair.requestId) &&
+    typeof pair.changedAt === 'string' && equal_(pair.proof, pairProof_(settings, pair)), invalid, 'setup');
+  return pair;
+}
+
 function json_(result) {
   return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -442,13 +503,12 @@ function guestRequest(request) {
     }
     const reply = withLock_(() => {
       const settings = PropertiesService.getScriptProperties().getProperties();
-      if (settings.sharedReady !== 'yes' || !settings.sharedKey || !settings.trackerId ||
-          !settings.fridayHash || !settings.saturdayHash || settings.fridayHash === settings.saturdayHash) {
-        return error_('unavailable');
-      }
+      if (settings.sharedReady !== 'yes' || !settings.sharedKey || !settings.trackerId) return error_('unavailable');
+      const pair = codePair_(settings);
+      if (!pair.fridayHash || !pair.saturdayHash) return error_('unavailable');
       const code = normalize_(request.credential);
       const hash = digest_(settings.sharedKey, 'shared', code);
-      const friday = equal_(settings.fridayHash, hash), saturday = equal_(settings.saturdayHash, hash);
+      const friday = equal_(pair.fridayHash, hash), saturday = equal_(pair.saturdayHash, hash);
       if (!code || (!friday && !saturday)) return failedCode_(settings.sharedKey, hash);
       const book = SpreadsheetApp.openById(settings.trackerId);
       const group = friday ? 'Friday' : 'Saturday';
@@ -607,8 +667,7 @@ function validContact_(data) {
 function validGuestData_(data) {
   return fields_(data, ['mode', 'group', 'revision', 'requestId', 'editKey', 'name', 'email', 'note', 'answers']) &&
     whole_(data.revision) && typeof data.editKey === 'string' && /^[A-Za-z0-9_-]{43}$/.test(data.editKey) &&
-    typeof data.requestId === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.requestId) &&
+    requestId_(data.requestId) &&
     validContact_(data) && data.answers.every(a => a.status !== 'Closed');
 }
 
@@ -640,6 +699,12 @@ function literal_(value) {
   return typeof value === 'string' && /^(?:\s*[=+\-@]|['\t\r\n])/.test(value) ? "'" + value : value;
 }
 
+// Sign the corrected content and receipt together, excluding the two date
+// serials which Sheets may return as Date objects, and the proof cell itself.
+function correctionProof_(key, v) {
+  return digest_(key, 'correction', JSON.stringify(v.slice(0, 12).concat(v.slice(14, 17), v.slice(18))));
+}
+
 function write_(state, entry, data, id, digest, fingerprint, correcting) {
   const events = eventsFor_(state, data.group, id);
   const seen = new Set();
@@ -669,7 +734,7 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
   v[13] = timestamp;
   v[14]++;
   v[15] = digest;
-  v[16] = correcting ? '' : data.requestId;
+  v[16] = data.requestId;
   v[17] = fingerprint;
   for (const type of TYPES_.filter(t => t.group === data.group)) {
     const answer = data.answers.find(a => a.id === type.id);
@@ -681,6 +746,7 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
     v[type.column + 1] = answer.count;
     if (type.id !== 'ceremony') v[10] = answer.companion.trim();
   }
+  if (correcting) v[17] = correctionProof_(state.key, v);
 
   const sheet = state.responses.sheet;
   const n = entry ? entry.row : sheet.getLastRow() + 1;
@@ -688,7 +754,8 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
   const target = sheet.getRange(n, 1, 1, v.length);
   // Manual sorts and mode changes in the Sheet UI do not acquire script locks.
   const current = target.getValues()[0];
-  if (entry ? current[0] !== id || current[14] !== data.revision : current.some(x => x !== '')) return error_('stale');
+  if (entry ? current.some((cell, i) => cell.valueOf() !== entry.v[i].valueOf()) :
+      current.some(x => x !== '')) return error_('stale');
   if (!correcting && state.source.sheet.getRange(2, 20).getValue() !== state.mode) return error_('stale');
   try {
     target.setValues([v.map(literal_)]);
@@ -698,7 +765,8 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
       return error_('uncertain');
     }
     return correcting ? { ok: true } : result_(state, data.group, saved);
-  } catch (_) {
+  } catch (err) {
+    if (correcting) return ownerFailure_(err, 'correction-write', true);
     return error_('uncertain');
   }
 }
@@ -714,13 +782,17 @@ function print_() {
 }
 
 function codes_() {
-  command_(({ settings }, ui) => dialog_(ui, {
-    mode: 'codes', fridaySet: Boolean(settings.fridayHash), saturdaySet: Boolean(settings.saturdayHash)
-  }, 'Manage invitation codes'));
+  command_(({ settings }, ui) => {
+    const pair = codePair_(settings);
+    dialog_(ui, {
+      mode: 'codes', fridaySet: Boolean(pair.fridayHash), saturdaySet: Boolean(pair.saturdayHash),
+      revision: pair.revision, changedAt: pair.changedAt, epoch: epoch_(settings)
+    }, 'Manage invitation codes');
+  });
 }
 
 function correct_() {
-  command_(({ book }, ui) => {
+  command_(({ book, settings }, ui) => {
     const selection = book.getActiveRange();
     check_(selection && selection.getSheet().getName() === RESPONSES_ &&
       selection.getNumRows() === 1 && selection.getRow() > 1, 'Select one response row in RSVPs first.');
@@ -730,66 +802,160 @@ function correct_() {
       id: t.id, status: row[t.column], count: row[t.column + 1],
       companion: t.id === 'ceremony' ? '' : row[10]
     }));
-    dialog_(ui, { mode: 'correct', test: row[18] === 'Test', record: {
+    dialog_(ui, { mode: 'correct', epoch: epoch_(settings), test: row[18] === 'Test', record: {
       id: row[0], group: row[1], name: row[2], email: row[3], note: row[11], revision: row[14], answers
     } }, 'Correct selected RSVP');
   });
 }
 
+function epoch_(settings) {
+  const epoch = Number(settings.hostEpoch || '0');
+  check_(whole_(epoch), 'The owner save settings are incomplete.', 'setup');
+  return epoch;
+}
+
+function receipt_(data) {
+  const message = data.action === 'codes' ? 'Invitation codes saved. Keep your private copy.' :
+    'Correction saved. Totals updated.';
+  return { ok: true, requestId: data.requestId, revision: data.revision + 1, message };
+}
+
 function rotate_(owner, data) {
-  check_(fields_(data, ['action', 'confirmed', 'friday', 'saturday']) &&
+  check_(fields_(data, ['action', 'confirmed', 'friday', 'saturday', 'revision', 'requestId', 'epoch']) &&
     typeof data.friday === 'string' && typeof data.saturday === 'string' &&
     (data.friday || data.saturday), 'Enter a new code.');
-  const settings = owner.settings;
+  const { settings, props } = owner;
+  const current = codePair_(settings);
+  const replay = current.requestId === data.requestId;
+  const stale = 'Invitation codes changed since this dialog opened. Reopen it before making another change.';
+  check_(data.revision + (replay ? 1 : 0) === current.revision, stale, 'stale');
   const next = (value, prior) => {
     if (value === '' && prior) return prior;
     const code = normalize_(value);
     check_(code, 'Use 6–32 letters or digits per code. Avoid the day labels.');
     return digest_(settings.sharedKey, 'shared', code);
   };
-  const fridayHash = next(data.friday, settings.fridayHash);
-  const saturdayHash = next(data.saturday, settings.saturdayHash);
-  check_(!equal_(fridayHash, saturdayHash) && !equal_(fridayHash, settings.saturdayHash) &&
-    !equal_(saturdayHash, settings.fridayHash), 'Choose distinct codes. Do not exchange the two codes.');
-  owner.props.setProperties({ fridayHash, saturdayHash });
-  return { ok: true, message: 'Invitation codes saved. Keep your private copy.' };
+  const fridayHash = next(data.friday, current.fridayHash);
+  const saturdayHash = next(data.saturday, current.saturdayHash);
+  const unchanged = equal_(fridayHash, current.fridayHash) && equal_(saturdayHash, current.saturdayHash);
+  if (replay) {
+    check_(unchanged, stale, 'stale');
+    return receipt_(data);
+  }
+  check_(!unchanged, 'Those codes are already active. No changes saved.');
+  check_(!equal_(fridayHash, saturdayHash) && !equal_(fridayHash, current.saturdayHash) &&
+    !equal_(saturdayHash, current.fridayHash), 'Choose distinct codes. Do not exchange the two codes.');
+  const pair = {
+    fridayHash, saturdayHash, revision: current.revision + 1, requestId: data.requestId,
+    changedAt: Utilities.formatDate(new Date(), PACIFIC_, 'yyyy-MM-dd HH:mm') + ' PT'
+  };
+  pair.proof = pairProof_(settings, pair);
+  const encoded = JSON.stringify(pair);
+  try {
+    // One commit point. Never undo a write on an ambiguous service exception.
+    props.setProperty('sharedCodes', encoded);
+    if (props.getProperty('sharedCodes') !== encoded) return ownerFailure_(null, 'codes-readback', true);
+  } catch (err) {
+    return ownerFailure_(err, 'codes-commit', true);
+  }
+  return receipt_(data);
 }
 
 function correction_(owner, data) {
-  check_(fields_(data, ['action', 'confirmed', 'id', 'group', 'name', 'email', 'note', 'revision', 'answers']) &&
-    validContact_(data), 'Check the name, email, note, answers and companion.');
+  check_(fields_(data, ['action', 'confirmed', 'id', 'group', 'name', 'email', 'note', 'revision', 'answers',
+    'requestId', 'epoch']) && validContact_(data), 'Check the name, email, note, answers and companion.');
   const state = snapshot_(owner.book, owner.settings);
   const entry = state.responses.byId.get(data.id);
   check_(entry && entry.v[1] === data.group && entry.v[14] === data.revision,
-    'The response changed. Select it again before correcting.');
+    'The response changed. Select it again before correcting.', 'stale');
   state.mode = entry.v[18]; // Always charge the original row's pool, independent of T2.
   const duplicate = contact_(state, data.group, data.email.trim().toLowerCase());
   check_(!duplicate || duplicate === entry, 'There is another response for this email in this group.');
-  // The owner can reconcile an expired event. Invalidate any prior browser edit
-  // credential so an old session can never change a corrected record.
+  // Invalidate the prior browser edit credential even when correcting a closed event.
   const result = write_(state, entry, data, data.id, '', '', true);
-  if (result.ok) return { ok: true, message: 'Correction saved. Totals updated.' };
-  if (result.error === 'capacity') return { ok: false, message: 'Capacity exceeded for ' + result.eventId + '.' };
-  return { ok: false, message: 'Correction not confirmed. Review the row and limits before retrying.' };
+  if (result.ok) return receipt_(data);
+  if (result.error === 'uncertain') return result.message ? result : ownerFailure_(null, 'correction-readback', true);
+  if (result.error === 'capacity') return { ...result, message: 'Capacity exceeded for ' + result.eventId + '.' };
+  return { ...result, message: 'Correction not saved. Review the row and limits before retrying.' };
 }
 
-// The only dialog RPC. Require an active, owner-bound spreadsheet before
-// accessing the payload. A caller's role, file ID or URL is never trusted.
-function hostUpdate(data) {
-  try { owner_(false); } catch (_) { return { ok: false, message: 'Owner access required.' }; }
+// A timed-out RPC can reach the lock AFTER the status check. In that case
+// invalidate outstanding writes before telling the dialog it is safe to retry.
+// This counter is independent of the code and RSVP revisions. No form data is
+// stored here, and a repeated check of the same request cannot advance it twice.
+function verifyChange_(owner, data) {
+  const keys = ['action', 'requestId', 'revision', 'epoch'];
+  const { settings, props } = owner;
+  if (data.action === 'correct') keys.push('id');
+  check_(fields_(data, keys), 'Invalid status request.');
+  const stale = 'The tracker has changed. Reopen the dialog to see the latest revision.';
+  if (data.action === 'codes') {
+    const pair = codePair_(settings);
+    if (pair.requestId === data.requestId && pair.revision === data.revision + 1) return receipt_(data);
+    check_(pair.revision === data.revision, stale, 'stale');
+  } else {
+    const entry = table_(owner.book, RESPONSES_).byId.get(data.id);
+    const row = entry && entry.v;
+    if (row && row[16] === data.requestId && row[14] === data.revision + 1 &&
+        row[15] === '' && equal_(row[17], correctionProof_(settings.sharedKey, row))) return receipt_(data);
+    check_(row && row[14] === data.revision, stale, 'stale');
+  }
+  let epoch = epoch_(settings);
+  check_(data.epoch <= epoch, 'Invalid status request.');
+  if (epoch === data.epoch) {
+    epoch++;
+    props.setProperty('hostEpoch', String(epoch));
+    if (props.getProperty('hostEpoch') !== String(epoch)) return ownerFailure_(null, 'status-readback', true);
+  }
+  return { ok: false, error: 'uncommitted', requestId: data.requestId, epoch,
+    message: 'No changes saved. You can try again.' };
+}
+
+// Both public RPCs check the signed-in owner and bound tracker before entering
+// the queue and again inside the same script lock used by guest lookups/saves.
+function ownerRequest_(data, verifying) {
+  let stage = 'access';
+  let attempted = false;
   try {
+    owner_(false);
+    stage = 'lock';
     const response = withLock_(() => {
       const owner = owner_(false);
-      check_(data && data.confirmed === true, 'Confirm the change first.');
-      if (data.action === 'codes') return rotate_(owner, data);
-      if (data.action === 'correct') return correction_(owner, data);
-      return { ok: false, message: 'Unknown change.' };
+      check_(data && (data.action === 'codes' || data.action === 'correct'), 'Unknown change.');
+      if (!verifying) check_(data.confirmed === true, 'Confirm the change first.', 'confirmation');
+      check_(requestId_(data.requestId) && whole_(data.revision) && whole_(data.epoch),
+        'This dialog is out of date. Reopen it to continue.');
+      stage = verifying ? 'status' : data.action;
+      if (verifying) return verifyChange_(owner, data);
+      check_(data.epoch === epoch_(owner.settings),
+        'This dialog expired after a save check. Reopen it to continue.', 'stale');
+      const result = data.action === 'codes' ? rotate_(owner, data) : correction_(owner, data);
+      attempted = true;
+      return result;
     });
-    if (response.error === 'busy') return { ok: false, message: 'The tracker is busy. Try again.' };
+    if (response && response.ok === false && response.error === 'busy') {
+      return { ok: false, error: 'busy', message: 'The tracker is busy. Try again.' };
+    }
+    if (!response || typeof response.message !== 'string' || !response.message) {
+      return ownerFailure_(null, 'response', true);
+    }
+    if (response.ok === false && typeof response.error === 'string') return response;
+    if (!fields_(response, ['ok', 'message', 'requestId', 'revision']) || response.ok !== true ||
+        response.requestId !== data.requestId || response.revision !== data.revision + 1) {
+      return ownerFailure_(null, 'response', true);
+    }
     return response;
   } catch (err) {
-    return { ok: false, message: err.message };
+    return ownerFailure_(err, stage, attempted);
   }
+}
+
+function hostUpdate(data) {
+  return ownerRequest_(data, false);
+}
+
+function hostStatus(data) {
+  return ownerRequest_(data, true);
 }
 
 function tests_(book, key) {

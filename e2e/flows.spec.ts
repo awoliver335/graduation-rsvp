@@ -336,7 +336,7 @@ test('double click, timeout, lost receipt and unrelated acknowledgment keep the 
 test('invalid and rotated codes stay private, extra answers fail validation and stale edits cannot overwrite a correction', async ({ page }) => {
   const { codes, tracker, faults, rows } = await setup(page)
   const replacement = randomBytes(6).toString('hex')
-  const result = tracker.context.hostUpdate({ action: 'codes', friday: replacement, saturday: codes.Saturday, confirmed: true })
+  const result = tracker.changeCodes(replacement, codes.Saturday)
   expect(result.ok).toBe(true)
   for (const code of ['Friday', codes.Friday]) {
     await codeBox(page).fill(code)

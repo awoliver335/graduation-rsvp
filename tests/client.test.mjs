@@ -46,12 +46,17 @@ test('only ceremony can exceed two and available capacity can further restrict e
   }
 })
 
-test('real guest handler matches client payload and response validation on both groups and edits', () => {
+test('signed-out POST and fallback RPC agree on both groups, edits, retries and privacy', () => {
   const tracker = createTracker()
+  tracker.state.active = false
+  tracker.state.user = ''
+  const post = fields => readResponse(tracker.post(fields))
+  const rpc = fields => readResponse(structuredClone(tracker.context.guestRequest(fields)))
   for (const [group, credential] of Object.entries(tracker.codes)) {
     const lookup = requestBody(credential)
     assert.deepEqual(Object.keys(lookup).sort(), ['action', 'credential'])
-    const initial = readResponse(tracker.post(lookup))
+    const initial = post(lookup)
+    assert.deepEqual(rpc(lookup), initial)
     assert.equal(initial.group, group)
     assert.equal(initial.revision, 0)
     const editKey = randomBytes(32).toString('base64url')
@@ -64,12 +69,22 @@ test('real guest handler matches client payload and response validation on both 
       const fields = requestBody(credential, data)
       assert.deepEqual(Object.keys(fields).sort(), ['action', 'credential', 'payload'])
       assert.equal(fields.payload === JSON.stringify(data), true)
-      const saved = readResponse(tracker.post(fields))
+      const saved = revision === 0 ? post(fields) : rpc(fields)
       assert.equal(saved.saved, true)
       assert.equal(saved.revision, revision + 1)
       assert.equal(saved.requestId, data.requestId)
+      const writes = tracker.state.writes.length
+      assert.deepEqual(revision === 0 ? rpc(fields) : post(fields), saved)
+      const next = { ...data, revision: saved.revision, requestId: randomUUID() }
+      const overLimit = next.answers.map(a => a.id === 'ceremony' ? a : { ...a, count: 3 })
+      for (const send of [post, rpc]) {
+        const attempt = change => send(requestBody(credential, { ...next, ...change }))
+        assert.equal(attempt({ answers: overLimit }).error, 'validation')
+        assert.equal(attempt({ editKey: randomBytes(32).toString('base64url') }).error, 'contact')
+        assert.deepEqual(send(lookup), initial)
+      }
+      assert.equal(tracker.state.writes.length, writes)
     }
-    assert.deepEqual(readResponse(tracker.post(lookup)), initial)
   }
 })
 

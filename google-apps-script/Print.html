@@ -102,6 +102,7 @@
     <form id="editor" autocomplete="off" hidden>
       <fieldset id="fields">
         <section id="codes" hidden>
+          <p id="code-status"></p>
           <p>Keep each code in a private place before saving. The tracker can’t display it again.</p>
           <p class="muted">Use 6–32 letters or digits. Case, spaces and hyphens are ignored. A replacement disables the previous code and keeps existing RSVPs.</p>
           <div id="new-codes"></div>
@@ -119,6 +120,7 @@
       </fieldset>
     </form>
     <p id="message" role="status" tabindex="-1"></p>
+    <button type="button" id="verify" hidden>Check save status</button>
     <button type="button" id="done" hidden>Done</button>
   </main>
   <script id="qr-encoder">
@@ -221,14 +223,14 @@
       const compact = value => value.replace(/[\s\-\u2010-\u2015]+/g, '');
       const normalize = value => compact(value).toUpperCase();
       if (![friday, saturday].every(value => value === '' || /^[A-Za-z0-9]{6,32}$/.test(compact(value)))) {
-        throw new Error('Use 6–32 letters or digits in each new code.');
+        return 'Use 6–32 letters or digits in each new code.';
       }
-      if (!friday && !saturday) throw new Error('Enter at least one new code.');
+      if (!friday && !saturday) return 'Enter at least one new code.';
       if ([friday, saturday].some(value => ['FRIDAY', 'SATURDAY'].includes(normalize(value)))) {
-        throw new Error('Choose codes other than the day names.');
+        return 'Choose codes other than the day names.';
       }
-      if (normalize(friday) === normalize(saturday)) throw new Error('Choose two distinct codes.');
-      return { action: 'codes', friday, saturday, confirmed: true };
+      if (normalize(friday) === normalize(saturday)) return 'Choose two distinct codes.';
+      return { action: 'codes', friday, saturday, revision: host.revision };
     }
 
     function addAnswer(answer) {
@@ -281,32 +283,95 @@
       });
     }
 
-    function showError(text) {
-      byId('fields').disabled = false;
-      byId('confirm').checked = false;
+    function announce(text) {
       byId('message').textContent = text;
       byId('message').focus();
     }
 
-    function save(event) {
+    // Ignore late callbacks after a timeout. A check carries only the request
+    // identity, never a second copy of the codes or correction fields.
+    function call(payload, checking) {
+      return new Promise(resolve => {
+        const timeout = setTimeout(() => resolve(null), 20000);
+        function finish(value) {
+          clearTimeout(timeout);
+          resolve(value);
+        }
+        try {
+          const runner = google.script.run
+            .withFailureHandler(() => finish(null))
+            .withSuccessHandler(finish);
+          if (checking) runner.hostStatus(payload);
+          else runner.hostUpdate(payload);
+        } catch (_) { finish(null); }
+      });
+    }
+
+    let pending = null;
+    const verify = byId('verify');
+
+    function complete(result) {
+      if (!result || result.ok !== true || Object.keys(result).length !== 4 || result.requestId !== pending.requestId ||
+          result.revision !== pending.revision + 1 || typeof result.message !== 'string' || !result.message) return false;
+      pending = null;
+      byId('editor').remove();
+      byId('message').textContent = result.message;
+      byId('done').hidden = false;
+      byId('done').focus();
+      return true;
+    }
+
+    function restore(text) {
+      pending = null;
+      byId('fields').disabled = false;
+      announce(text);
+    }
+
+    function rejection(result) {
+      return result && result.ok === false && typeof result.message === 'string' && result.message &&
+        ['confirmation', 'validation', 'access', 'setup', 'busy', 'capacity', 'stale', 'unavailable'].includes(result.error);
+    }
+
+    async function checkSave() {
+      verify.hidden = true;
+      byId('message').textContent = 'Checking save status…';
+      const result = await call(pending, true);
+      if (complete(result)) return;
+      if (result && result.ok === false && result.error === 'uncommitted' && result.requestId === pending.requestId &&
+          Number.isSafeInteger(result.epoch) && result.epoch > pending.epoch) {
+        host.epoch = result.epoch;
+        return restore('No changes saved. You can try again.');
+      }
+      if (rejection(result) && result.error === 'stale') return restore(result.message);
+      verify.hidden = false;
+      announce((rejection(result) ? result.message + ' ' : '') +
+        'Save status is still unknown. Check again before making another change.');
+    }
+    verify.addEventListener('click', () => {
+      if (pending && !verify.hidden) checkSave();
+    });
+
+    async function save(event) {
       event.preventDefault();
-      if (byId('fields').disabled || !byId('confirm').checked) return;
-      let payload;
-      try { payload = collect(); }
-      catch (error) { return showError(error.message); }
+      const confirmed = byId('confirm').checked;
+      if (pending || byId('fields').disabled || !confirmed) return;
+      let payload, requestId;
+      try {
+        payload = collect();
+        if (typeof payload === 'string') return announce(payload);
+        requestId = crypto.randomUUID();
+      } catch (_) { return announce('A secure save could not start in this browser. No changes saved.'); }
+      const { action, revision } = payload;
+      const epoch = host.epoch;
+      pending = { action, revision, requestId, epoch };
+      if (action === 'correct') pending.id = payload.id;
+      Object.assign(payload, { confirmed, requestId, epoch });
       byId('fields').disabled = true;
       byId('message').textContent = 'Saving…';
-      google.script.run
-        .withFailureHandler(() => showError('Couldn’t confirm the save. Reopen the dialog to check before trying again.'))
-        .withSuccessHandler(result => {
-          if (!result || result.ok !== true) {
-            return showError(result && result.message || 'No changes confirmed. Check the selected record and try again.');
-          }
-          byId('editor').remove();
-          byId('message').textContent = result.message || 'Changes saved.';
-          byId('done').hidden = false;
-          byId('done').focus();
-        }).hostUpdate(payload);
+      const result = await call(payload, false);
+      if (complete(result)) return;
+      if (rejection(result)) return restore(result.message);
+      await checkSave();
     }
 
     let collect;
@@ -329,6 +394,11 @@
         : 'I verified this correction and want to update the selected RSVP.';
       if (codes) {
         byId('correct').remove();
+        const configured = yes => yes ? 'configured' : 'not configured';
+        const latest = host.revision ? 'Revision ' + host.revision + ' · ' + host.changedAt :
+          'No change recorded by this version yet.';
+        byId('code-status').textContent = 'Friday ' + configured(host.fridaySet) +
+          ' · Saturday ' + configured(host.saturdaySet) + '. ' + latest;
         addCode('Friday', host.fridaySet);
         addCode('Saturday', host.saturdaySet);
         collect = codeChange;
@@ -339,7 +409,7 @@
         for (const field of ['name', 'email', 'note']) byId(field).value = record[field];
         const readers = record.answers.map(addAnswer);
         collect = () => ({
-          action: 'correct', confirmed: true, id: record.id, group: record.group, revision: record.revision,
+          action: 'correct', id: record.id, group: record.group, revision: record.revision,
           name: byId('name').value.trim(), email: byId('email').value.trim(),
           note: byId('note').value, answers: readers.map(read => read()),
         });

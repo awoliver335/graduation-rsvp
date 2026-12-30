@@ -36,10 +36,20 @@ test('QR decodes to the sole public destination and accepts no credential or URL
   assert.equal(scan(svg), 'https://awoliver335.github.io/graduation-rsvp/')
 })
 
-test('owner template is standalone and uses only the bound owner update method', () => {
+test('owner template is standalone and uses only the bound owner update and status methods', () => {
   assert.doesNotMatch(template, /<script\b[^>]*\bsrc=|<link\b|<iframe\b|fetch\(|XMLHttpRequest|#invite|localStorage|sessionStorage|\.log\(/)
   assert.equal(template.match(/<\?/g).length, 1)
   assert.ok(template.includes('<?= JSON.stringify(hostData) ?>'))
   assert.equal(template.match(/google\.script\.run/g).length, 1)
   assert.ok(template.includes('.hostUpdate(payload)'))
+  assert.ok(template.includes('.hostStatus(payload)'))
+})
+
+test('the bound project has one top-level definition per name and no troubleshooting functions', () => {
+  const source = readFileSync(new URL('../google-apps-script/Code.gs', import.meta.url), 'utf8')
+  const names = Array.from(source.matchAll(/^(?:function|const|let|class|var) (\w+)/gm), m => m[1])
+  assert.equal(names.length, new Set(names).size)
+  assert.deepEqual(names.filter(n => !n.endsWith('_')).sort(),
+    ['doPost', 'guestRequest', 'hostStatus', 'hostUpdate', 'onOpen'])
+  assert.doesNotMatch(source, /testInvitation(?:Dialog|Server)/)
 })
