@@ -4,6 +4,7 @@ import { Rider } from './Rider'
 import { Card } from './Card'
 import { presentTorch } from './torch'
 import './stadium.css'
+import './ticket.css'
 import './card.css'
 
 const base = import.meta.env.BASE_URL

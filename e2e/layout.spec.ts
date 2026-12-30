@@ -58,6 +58,13 @@ async function checkScene(page: Page) {
   expect(covered).toEqual([])
   expect(panel.x + panel.width / 2).toBeCloseTo(width / 2, 0)
   expect(panel.width).toBeLessThanOrEqual(592)
+  // The entire red stub remains a single tap target after code entry.
+  const stub = (await page.locator('.entry-row button').boundingBox())!
+  const label = (await page.locator('.entry-row input, .entry-row strong').boundingBox())!
+  expect(stub.x).toBeGreaterThan(label.x + label.width)
+  expect(stub.x + stub.width).toBeCloseTo(panel.x + panel.width, 0)
+  expect(stub.y).toBeCloseTo(panel.y, 0)
+  expect(stub.height).toBeCloseTo(panel.height, 0)
   expect(horse.width).toBeCloseTo(horse.height, 0)
   expect(horse.x).toBeGreaterThan(width / 2)
   expect(horse.x + horse.width).toBeLessThanOrEqual(width)

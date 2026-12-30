@@ -33,7 +33,6 @@ main:has(.panorama) {
   --gap: clamp(16px, 1.25cqw, 20px);
   --gate: min(592px, 100cqw - (var(--horse) + var(--gap) + 6px) * 2);
 }
-.panorama + .entry { width: var(--gate) }
 .rider {
   pointer-events: none;
   position: absolute;
@@ -51,7 +50,7 @@ main:has(.panorama) {
 }
 .rider svg {
   position: relative; display: block; width: 100%; overflow: visible;
-  filter: drop-shadow(0 -1px .65px #ffedc4c4) drop-shadow(0 2px 2px #4a20154d);
+  filter: drop-shadow(0 1px 1px #52190994) drop-shadow(1px 4px 3px #49150d66);
 }
 .flight {
   pointer-events: none;
@@ -171,10 +170,6 @@ main:has(.panorama) {
   main:has(.panorama) { --inner: 92cqw }
 }
 @media (max-width: 940px) {
-  .panorama + .entry { padding-inline: 14px }
-  .panorama + .entry .entry-row { gap: 9px; padding-left: 0 }
-  .panorama + .entry .primary { min-width: 116px; padding-inline: 15px; gap: 10px; font-size: 1rem }
-  .panorama + .entry .unlocked strong { font-size: 1rem }
   .masthead:has(.countdown) { gap: 9px }
   .masthead:has(.countdown) > span { font-size: .71rem; letter-spacing: .045em }
   .masthead .count-label { font-size: .81rem; gap: 6px }
@@ -218,17 +213,12 @@ main:has(.panorama) {
 }
 @media (max-width: 565px) {
   main:has(.panorama) { --gate: calc(100cqw - 28px); --pair: min(422px, (100cqw - 44px) * .97) }
-  .panorama + .entry { padding-inline: 12px }
-  .panorama + .entry .primary { min-width: 0; padding: 0 13px; gap: 7px }
-  .panorama + .entry .unlocked .primary { font-size: .94rem }
   .masthead:has(.countdown) > span { font-size: clamp(.63rem, 2.9vw, .8rem) }
 }
 @media (max-width: 385px) {
-  .panorama + .entry .unlocked strong svg { display: none }
   .masthead:has(.countdown) .edition { display: none }
   .masthead .count-label { font-size: .795rem; gap: 5px }
   .masthead .count-label button { margin-left: 5px }
-  .panorama + .entry .primary { padding-inline: 8px; gap: 5px }
   .keepsakes + .message .letter { font-size: .95rem }
 }
 @media (max-width: 740px), (max-height: 500px) and (max-width: 940px) {
