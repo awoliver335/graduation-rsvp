@@ -1,0 +1,83 @@
+name: Deploy graduation site
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: graduation-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.config.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build:guest -- --check
+      - run: npm test
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
+
+      - name: Check production destination
+        id: config
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          VITE_APPS_SCRIPT_URL: ${{ vars.VITE_APPS_SCRIPT_URL }}
+        run: |
+          if [[ -z "$VITE_APPS_SCRIPT_URL" ]]; then
+            echo "::notice::Skipping deployment. Set the Actions repository variable VITE_APPS_SCRIPT_URL to the production Apps Script /exec URL, then run this workflow on main."
+          elif [[ "$VITE_APPS_SCRIPT_URL" =~ ^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$ ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::VITE_APPS_SCRIPT_URL must be https://script.google.com/macros/s/DEPLOYMENT_ID/exec"
+            exit 1
+          fi
+      - name: Build and inspect static site
+        env:
+          VITE_APPS_SCRIPT_URL: ${{ steps.config.outputs.publish == 'true' && vars.VITE_APPS_SCRIPT_URL || '' }}
+        run: |
+          npm run build
+          grep -Fq '/graduation-rsvp/assets/' dist/index.html
+          if [[ -n "$VITE_APPS_SCRIPT_URL" ]]; then
+            grep -Fq "$VITE_APPS_SCRIPT_URL" dist/assets/*.js
+          fi
+          if [[ -n "$(find dist \( -type l -o -iname '*.gs' -o -iname '*.map' -o -iname 'Guest.html' -o -iname 'Print.html' \) -print -quit)" ]] ||
+             grep -rIqE 'DEMO-(BOTH|DINNER|PARTY|CLOSED)|SpreadsheetApp\.openById' dist; then
+            echo "::error::Found development data or non-public source in dist."
+            exit 1
+          fi
+      - name: Package only the production site
+        if: steps.config.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
