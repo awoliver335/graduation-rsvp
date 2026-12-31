@@ -1,15 +1,14 @@
 import { expect, test as base, type Page } from '@playwright/test'
 import { createTracker } from '../tests/backend-fixture.mjs'
+import { demoServer } from '../tests/urls'
 import { DEMO_CODES } from '../src/preview'
+import { button, codeInput, saved } from './locators'
 
-const demoURL = 'http://127.0.0.1:4282/graduation-rsvp/'
+const demoURL = demoServer.url
 const localOrigin = new URL(demoURL).origin
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const codeInput = (page: Page) => page.getByLabel('Enter invitation code')
 const ceremony = (page: Page) => page.getByRole('article', { name: /ceremony/i })
 const dinner = (page: Page) => page.getByRole('article', { name: /dinner/i })
 const party = (page: Page) => page.getByRole('article', { name: /party/i })
-const saved = (page: Page) => page.getByRole('heading', { name: 'RSVP saved' })
 
 async function fillContact(page: Page) {
   const name = page.getByLabel('Full name', { exact: true })

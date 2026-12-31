@@ -2,8 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { createTracker } from '../tests/backend-fixture.mjs'
 import type { Submission } from '../src/protocol'
+import { scriptRoute, testEndpoint } from '../tests/urls'
+import { button, codeInput, saved, ticket } from './locators'
 
-const endpoint = 'https://script.google.com/macros/s/test-deployment/exec'
 const plan = 'Test-only planning note'
 const privateNote = 'Test-only guest note'
 const contact = 'a.b+test@example.com'
@@ -24,10 +25,10 @@ async function setup(page: Page) {
   const saves: Submission[] = []
   const faults: Fault[] = []
 
-  await page.context().route('https://script.google.com/**', async route => {
+  await page.context().route(scriptRoute, async route => {
     const request = route.request()
     expect(request.method()).toBe('POST')
-    expect(request.url() === endpoint).toBe(true)
+    expect(request.url() === testEndpoint).toBe(true)
     const headers = request.headers()
     expect(headers['content-type']).toMatch(/^application\/x-www-form-urlencoded/i)
     expect(headers.referer || headers.cookie || headers.authorization).toBeFalsy()
@@ -59,18 +60,14 @@ async function setup(page: Page) {
   return { tracker, codes, ceremony, dinner, party, rows, totals, saves, faults }
 }
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const codeBox = (page: Page) => page.getByLabel('Enter invitation code')
-const ticket = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
 const yes = (page: Page, event: string) => ticket(page, event).getByRole('radio', { name: 'Count me in' })
 const no = (page: Page, event: string) => ticket(page, event).getByRole('radio', { name: 'Can’t make it' })
 const count = (page: Page, event: string) => ticket(page, event).getByRole('spinbutton', { name: 'How many people, including you?' })
 const save = (page: Page) => button(page, 'Save RSVP')
-const saved = (page: Page) => page.getByRole('heading', { name: 'RSVP saved' })
 const error = (page: Page) => page.locator('#rsvp [role=alert]')
 
 async function unlock(page: Page, code: string) {
-  await codeBox(page).fill(code)
+  await codeInput(page).fill(code)
   await button(page, 'RSVP').click()
   await expect(page.getByRole('heading', { name: 'Your RSVP' })).toBeVisible()
   await expect(page.locator('#guest-name')).toBeFocused()
@@ -100,13 +97,33 @@ async function requestTwo(page: Page, event: 'Dinner' | 'Party') {
 
 test.use({ reducedMotion: 'reduce' })
 
+test('guests can check their code without submitting it and the next code starts hidden', async ({ page }) => {
+  const { codes } = await setup(page)
+  const field = codeInput(page)
+  await expect(field).toHaveAttribute('type', 'password')
+  await field.fill(codes.Saturday)
+  await button(page, 'Show code').click()
+  await expect(field).toHaveAttribute('type', 'text')
+  expect(await field.inputValue() === codes.Saturday).toBe(true)
+  await button(page, 'Hide code').press('Space')
+  await expect(field).toHaveAttribute('type', 'password')
+  await button(page, 'Show code').press('Enter')
+  await expect(field).toHaveAttribute('type', 'text')
+  await expect(page.locator('#rsvp')).toHaveCount(0)
+  await field.press('Enter')
+  await expect(ticket(page, 'Party')).toBeVisible()
+  await button(page, 'Enter another code').click()
+  await expect(field).toHaveValue('')
+  await expect(field).toHaveAttribute('type', 'password')
+})
+
 test('a late lookup after timeout cannot replace a newer invitation', async ({ page }) => {
   await page.clock.install()
   const { codes, tracker, rows } = await setup(page)
   let capture!: (route: Route) => void
   const waiting = new Promise<Route>(resolve => { capture = resolve })
-  await page.route(endpoint, capture, { times: 1 })
-  await codeBox(page).fill(codes.Friday)
+  await page.route(testEndpoint, capture, { times: 1 })
+  await codeInput(page).fill(codes.Friday)
   await button(page, 'RSVP').click()
   const delayed = await waiting
   const reply = tracker.post(Object.fromEntries(new URLSearchParams(delayed.request().postData() || '')))
@@ -114,7 +131,7 @@ test('a late lookup after timeout cannot replace a newer invitation', async ({ p
   await expect(button(page, 'RSVP')).toBeDisabled()
   await page.clock.fastForward(20_100)
   await expect(page.getByRole('alert')).toContainText('couldn’t read your invitation')
-  expect(await codeBox(page).inputValue() === codes.Friday).toBe(true)
+  expect(await codeInput(page).inputValue() === codes.Friday).toBe(true)
   await expect(page.locator('#rsvp')).toHaveCount(0)
   await unlock(page, codes.Saturday)
   await delayed.fulfill({ json: reply, headers: { 'access-control-allow-origin': '*' } })
@@ -143,7 +160,8 @@ test('two codes, one email, independent counts, receipts and same-session edits'
   await yes(page, 'Ceremony').check()
   await count(page, 'Ceremony').fill('3')
   await requestTwo(page, 'Dinner')
-  await page.getByLabel(/Dietary or accessibility/).fill(privateNote)
+  await expect(page.getByLabel(/Dietary or accessibility/)).toHaveCount(0)
+  await expect(page.locator('.privacy')).not.toContainText('note')
   expect(saves).toHaveLength(0)
   await submit(page)
   await expect(ceremony).toContainText('3 attending')
@@ -151,7 +169,7 @@ test('two codes, one email, independent counts, receipts and same-session edits'
   await expect(ceremony.getByRole('link', { name: 'Google Calendar' })).toBeVisible()
   await expect(dinner).toContainText('2 attending')
   await expect(dinner.getByRole('link', { name: /Google Calendar|Download/ })).toHaveCount(0)
-  expect(rows()[0].slice(3, 12)).toEqual([contact, 'Yes', 3, 'Yes', 2, 'Not applicable', 0, 'Sample Companion', privateNote])
+  expect(rows()[0].slice(3, 12)).toEqual([contact, 'Yes', 3, 'Yes', 2, 'Not applicable', 0, 'Sample Companion', ''])
 
   await button(page, 'Enter another code').click()
   await expect(page.locator('#rsvp')).toHaveCount(0)
@@ -159,7 +177,6 @@ test('two codes, one email, independent counts, receipts and same-session edits'
   await expect(ceremony).toHaveCount(0)
   await expect(dinner).toHaveCount(0)
   await expect(page.getByLabel('Email address')).toHaveValue('')
-  await expect(page.getByLabel(/Dietary or accessibility/)).toHaveValue('')
   await identify(page)
   await requestTwo(page, 'Party')
   await submit(page)
@@ -179,7 +196,7 @@ test('two codes, one email, independent counts, receipts and same-session edits'
   expect(rows()[1][14]).toBe(2)
   expect(saves[1].editKey === saves[2].editKey).toBe(true)
   const visibleData = await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage, document.body.innerHTML]))
-  expect([codes.Friday, codes.Saturday, privateNote, ...saves.map(s => s.editKey)].some(secret => visibleData.includes(secret))).toBe(false)
+  expect([codes.Friday, codes.Saturday, ...saves.map(s => s.editKey)].some(secret => visibleData.includes(secret))).toBe(false)
 })
 
 test('requirements apply to declines and either Friday event may be attended alone', async ({ page }) => {
@@ -226,15 +243,15 @@ test('a shared code opens a blank form and an email cannot read or overwrite som
   const { codes, rows } = await setup(page)
   await unlock(page, codes.Saturday)
   await identify(page)
-  await page.getByLabel(/Dietary or accessibility/).fill(privateNote)
   await yes(page, 'Party').check()
   await submit(page)
+  // Older replies may still have a private note in the tracker.
+  rows()[0][11] = privateNote
   const other = await context.newPage()
   await other.goto('./')
   await unlock(other, codes.Saturday)
   await expect(other.getByLabel('Full name')).toHaveValue('')
   await expect(other.getByLabel('Email address')).toHaveValue('')
-  await expect(other.getByLabel(/Dietary or accessibility/)).toHaveValue('')
   await expect(yes(other, 'Party')).not.toBeChecked()
   await expect(no(other, 'Party')).not.toBeChecked()
   await identify(other)
@@ -339,8 +356,8 @@ test('invalid and rotated codes stay private, extra answers fail validation and 
   const result = tracker.changeCodes(replacement, codes.Saturday)
   expect(result.ok).toBe(true)
   for (const code of ['Friday', codes.Friday]) {
-    await codeBox(page).fill(code)
-    await codeBox(page).press('Enter')
+    await codeInput(page).fill(code)
+    await codeInput(page).press('Enter')
     await expect(page.getByText(/That code didn’t work/)).toBeVisible()
     await expect(page.locator('#rsvp')).toHaveCount(0)
     await expect(page.locator('body')).not.toContainText(/dinner|party/i)

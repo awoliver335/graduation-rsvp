@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { validName, validEmail, limitFor, readResponse, requestBody } from '../src/protocol.ts'
 import { createTracker } from './backend-fixture.mjs'
+import { testEndpoint } from './urls.ts'
 import { googleRequest } from '../src/network.ts'
 
 test('transport sends codes in a form POST only, aborts at 20 seconds and never replays a write automatically', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const credential = randomBytes(6).toString('hex')
-  const endpoint = 'https://script.google.com/macros/s/test-deployment/exec'
-  const request = googleRequest(endpoint)
+  const request = googleRequest(testEndpoint)
   const fetchMock = t.mock.method(globalThis, 'fetch', (url, init) => {
-    assert.equal(url === endpoint, true)
+    assert.equal(url === testEndpoint, true)
     assert.equal(init.method, 'POST')
     assert.equal(init.credentials, 'omit')
     assert.equal(init.referrerPolicy, 'no-referrer')

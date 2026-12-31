@@ -1,14 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createTracker } from '../tests/backend-fixture.mjs'
+import { scriptRoute, testEndpoint } from '../tests/urls'
+import { button, codeInput, saved, ticket } from './locators'
 
 const guest = readFileSync('google-apps-script/Guest.html', 'utf8')
-const endpoint = 'https://script.google.com/macros/s/test-deployment/exec'
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const codeBox = (page: Page) => page.getByLabel('Enter invitation code')
 const landscape = (page: Page) => page.locator('svg.landscape')
-const receipt = (page: Page) => page.getByRole('heading', { name: 'RSVP saved' })
-const ticket = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
 
 test.use({ viewport: { width: 390, height: 844 } })
 
@@ -50,10 +47,10 @@ async function offerBackup(page: Page, group: 'Friday' | 'Saturday') {
     }
     Reflect.set(window, 'google', { script: { run } })
   })
-  await page.route('https://script.google.com/**', async route => {
+  await page.route(scriptRoute, async route => {
     const request = route.request()
     expect(request.method()).toBe('POST')
-    expect(request.url() === endpoint).toBe(true)
+    expect(request.url() === testEndpoint).toBe(true)
     const body = new URLSearchParams(request.postData() || '')
     const action = body.get('action')!
     calls.push(action)
@@ -73,7 +70,7 @@ async function offerBackup(page: Page, group: 'Friday' | 'Saturday') {
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
   })
   await page.goto('./')
-  await codeBox(page).fill(code)
+  await codeInput(page).fill(code)
   await button(page, 'RSVP').click()
   await expect(button(page, 'Continue to RSVP')).toBeVisible()
   await expect(landscape(page)).toHaveAttribute('data-lit', 'false')
@@ -84,9 +81,9 @@ async function offerBackup(page: Page, group: 'Friday' | 'Saturday') {
 async function openBlankBackup(page: Page, calls: string[]) {
   await expect(page.locator('.backup [name="credential"]')).toHaveCount(0)
   await button(page, 'Continue to RSVP').click()
-  await expect(page).toHaveURL(endpoint)
+  await expect(page).toHaveURL(testEndpoint)
   expect(page.context().pages()).toHaveLength(1)
-  await expect(codeBox(page)).toHaveValue('')
+  await expect(codeInput(page)).toHaveValue('')
   await expect(button(page, 'RSVP')).toBeEnabled()
   await expect(page.locator('[data-key], #rsvp')).toHaveCount(0)
   await expect(landscape(page)).toHaveAttribute('data-phase', 'idle')
@@ -96,7 +93,12 @@ async function openBlankBackup(page: Page, calls: string[]) {
 test('Google backup opens without credentials, lights only after re-entry and retries only the unconfirmed RPC', async ({ page }) => {
   const { tracker, calls, saves, resumeLookup, code } = await offerBackup(page, 'Friday')
   await openBlankBackup(page, calls)
-  await codeBox(page).fill(code)
+  await codeInput(page).fill(code)
+  await button(page, 'Show code').click()
+  await expect(codeInput(page)).toHaveAttribute('type', 'text')
+  await button(page, 'Hide code').click()
+  await expect(codeInput(page)).toHaveAttribute('type', 'password')
+  expect(calls).toEqual(['lookup', 'open'])
   await button(page, 'RSVP').click()
   await expect(page.locator('#hint')).toHaveText('Checking your code…')
   await expect(landscape(page)).toHaveAttribute('data-lit', 'false')
@@ -114,6 +116,7 @@ test('Google backup opens without credentials, lights only after re-entry and re
   expect(calls).toEqual(['lookup', 'open', 'rpc-lookup'])
   await button(page, 'View RSVP').click()
   await expect(page.getByRole('article')).toHaveCount(2)
+  await expect(page.getByLabel(/Dietary or accessibility/)).toHaveCount(0)
   await page.getByLabel('Full name', { exact: true }).fill('Test Guest')
   await page.getByLabel('Email address').fill('test@example.com')
   await ticket(page, 'Ceremony').getByRole('radio', { name: 'Can’t make it' }).check()
@@ -127,12 +130,12 @@ test('Google backup opens without credentials, lights only after re-entry and re
   await dinner.getByLabel('Companion’s full name').fill('Test Companion')
   await button(page, 'Save RSVP').click()
   await expect(page.getByRole('alert')).toContainText('couldn’t confirm')
-  await expect(receipt(page)).toHaveCount(0)
+  await expect(saved(page)).toHaveCount(0)
   await expect(button(page, 'Continue to RSVP')).toHaveCount(0)
   await expect(page.getByLabel('Email address')).toBeDisabled()
   expect(tracker.state.writes).toHaveLength(1)
   await button(page, 'Retry same RSVP').click()
-  await expect(receipt(page)).toBeVisible()
+  await expect(saved(page)).toBeVisible()
   await expect(dinner).toContainText('Confirmed · 2 attending')
   await expect(dinner.getByRole('link', { name: 'Google Calendar' })).toHaveCount(0)
   expect(calls.slice(3)).toEqual(['rpc-save', 'rpc-save'])
@@ -147,19 +150,19 @@ test('Google backup opens without credentials, lights only after re-entry and re
 test('backup rejects a rotated code, then accepts a fresh one without replaying the old lookup', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { tracker, calls, resumeLookup, code } = await offerBackup(page, 'Saturday')
-  await codeBox(page).fill(code + 'X')
+  await codeInput(page).fill(code + 'X')
   await expect(button(page, 'Continue to RSVP')).toHaveCount(0)
-  await codeBox(page).fill(code)
+  await codeInput(page).fill(code)
   await openBlankBackup(page, calls)
   const saturday = code + 'Z'
   expect(tracker.changeCodes('', saturday).ok).toBe(true)
   resumeLookup()
-  await codeBox(page).fill(code)
+  await codeInput(page).fill(code)
   await button(page, 'RSVP').click()
   await expect(page.getByRole('alert')).toContainText('That code didn’t work')
   await expect(landscape(page)).toHaveAttribute('data-lit', 'false')
   await expect(page.locator('#rsvp, .backup')).toHaveCount(0)
-  await codeBox(page).fill(saturday)
+  await codeInput(page).fill(saturday)
   await button(page, 'RSVP').click()
   await expect(ticket(page, 'Party')).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(1)

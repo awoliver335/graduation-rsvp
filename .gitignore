@@ -1,16 +1,26 @@
+# Dependencies, builds and test reports
 node_modules/
 dist/
 dist-e2e/
-.env*
 test-results/
 playwright-report/
-.local/
+*.map
 *.log
-USC_Graduation_Website_Codex_Prompt.md
-USC_Header_and_Trojan_Codex_Prompt.md
-USC_RSVP_Apps_Script_Repair_Prompt.md
+
+# Local configuration and private exports
+.env*
+.local/
+*.csv
+*.tsv
+*.xls*
+*.pdf
+*.zip
+
+# Owner materials and design references excluded by the Pages workflow
+owner/
+reference/
+*_[Kk]it/
 Paper_Sunset_Kit*/
-Paper_Sunset_Kit*.zip
-Paper_Sunset_Codex_Prompt*.md
-events-private.tsv
-USC_Graduation_RSVP_Setup.pdf
+*_[Pp]rompt*.md
+approved-desktop.png
+START_HERE.md

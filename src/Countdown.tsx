@@ -34,7 +34,7 @@ export function Countdown() {
     {!dateOnly && typeof display !== 'string' && <h2>Countdown to graduation</h2>}
     <div className="count-label">
       <CalendarDays />
-      <time dateTime="2027-05-14T16:30:00-07:00">May 14, 2027 · 4:30 PM PT</time>
+      <time dateTime="2027-05-14">May 14, 2027</time>
       {typeof display !== 'string' && <button aria-pressed={dateOnly} onClick={() => setDateOnly(!dateOnly)}>
         {dateOnly ? 'Show countdown' : 'Date only'}
       </button>}

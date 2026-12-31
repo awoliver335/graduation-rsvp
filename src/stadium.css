@@ -1,5 +1,9 @@
 /* The header overlay and the illustration use the same responsive height. */
-#root { --panorama-height: max(164px, 17.36vw) }
+#root {
+  --panorama-height: clamp(164px, 17.36vw, max(224px, 33svh));
+  --head-height: max(54px, var(--panorama-height) * .18);
+  --invitation-gap: clamp(24px, 4svh, 50px);
+}
 .panorama {
   height: calc(var(--panorama-height) + 3px);
   position: relative;
@@ -8,28 +12,29 @@
   background: #ec9675;
   pointer-events: none;
 }
-/* The bitmap alone is cropped. Both layers are centred and pinned at y=0. */
+/* Clip the print and breeze together. The flame can rise above the scene. */
 .sunset-crop { position: absolute; inset: 0; overflow: hidden }
-.sunset-crop img, .landscape {
+.sunset-crop img, .breeze, .landscape {
   position: absolute;
   top: 0;
   left: 50%;
   transform: translateX(-50%);
   height: var(--panorama-height);
 }
-.sunset-crop img { width: max(100cqw, var(--panorama-height) * 1672 / 312) }
+.sunset-crop img, .breeze { width: max(100cqw, var(--panorama-height) * 1672 / 312) }
 .landscape { width: max(100cqw * 480 / 1672, var(--panorama-height) * 480 / 312); overflow: visible }
 .panorama:has(.sunset-crop img[hidden]) .landscape,
 .panorama:has([hidden]) .flight { display: none }
 
 
-/* Match the old .hero × .keepsakes sizing even though the rider now stands
-   on the seam. The panel and the rider share a centred alignment rule. */
+/* Reserve the ticket, card control and bottom breathing room first. The
+   card plus its button margin measure 1.378 times the unrotated width. */
 main:has(.panorama) {
   container-type: inline-size;
   --inner: min(88cqw, 1120px);
   --horse: calc(var(--inner) * .48 * .432);
-  --card: calc(var(--inner) * .48 * .508);
+  --card-room: calc(100svh - var(--head-height) - var(--panorama-height) - var(--invitation-gap) - 172px);
+  --card: min(var(--inner) * .48 * .508, max(172px, var(--card-room) / 1.378));
   --gap: clamp(16px, 1.25cqw, 20px);
   --gate: min(592px, 100cqw - (var(--horse) + var(--gap) + 6px) * 2);
 }
@@ -66,13 +71,14 @@ main:has(.panorama) {
 .masthead:has(.countdown) {
   position: relative;
   z-index: 1;
+  min-height: var(--head-height);
 }
 .masthead .countdown {
   flex: none;
   /* The timer's visibility observer should keep ticking when the date scrolls
      off the top but the numbers are still in view. Preserve the bar height. */
   --overhang: calc(var(--panorama-height) + 12px);
-  margin: 0 0 calc(-1 * var(--overhang));
+  margin: 0 0 calc(-1 * var(--overhang)) auto;
   padding: 0 0 var(--overhang);
   width: auto;
   border: 0;
@@ -84,14 +90,9 @@ main:has(.panorama) {
 .masthead .count-label button { margin-left: 10px; font-size: .8rem }
 .masthead:has(.countdown) .edition {
   gap: 16px;
-  border-right: 1px solid var(--line);
-  padding-right: 20px;
-  margin-right: 5px;
-  min-height: 32px;
-}
-.masthead:has(.count-label [aria-pressed=true]) .edition i { display: none }
-@media (min-width: 2560px) {
-  .masthead .edition i { display: none }
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+  margin-left: 0;
 }
 .masthead .count-values, .masthead .countdown strong {
   position: absolute;
@@ -154,72 +155,77 @@ main:has(.panorama) {
   grid-template-rows: 1fr auto auto 1fr;
   grid-template-columns: 51.25% 36%;
   justify-content: space-around;
-  padding-block: clamp(36px, 4cqw, 64px) clamp(30px, 3cqw, 54px);
+  max-width: clamp(780px, 125svh, 1120px);
+  padding-block: var(--invitation-gap) clamp(14px, 2svh, 32px);
 }
 .keepsakes { grid-area: art; justify-self: center; width: var(--card) }
-.keepsakes + .message { margin-block: clamp(20px, 4.5cqw, 30px) 22px }
+.keepsakes + .message { margin-block: clamp(14px, 2.5svh, 30px) 14px }
 .keepsakes + .message .letter {
-  padding-top: clamp(16px, 3.6cqw, 22px);
+  padding-top: clamp(12px, 2svh, 22px);
   border-top: 1px dashed var(--line);
-}
-@media (max-width: 1340px) {
-  .masthead:has(.countdown) .edition { display: none }
-  .masthead .countdown { margin-left: auto }
 }
 @media (max-width: 1110px) {
   main:has(.panorama) { --inner: 92cqw }
 }
 @media (max-width: 940px) {
   .masthead:has(.countdown) { gap: 9px }
-  .masthead:has(.countdown) > span { font-size: .71rem; letter-spacing: .045em }
   .masthead .count-label { font-size: .81rem; gap: 6px }
   .masthead .count-label button { font-size: .75rem; margin-left: 5px }
 }
+@media (min-width: 741px) and (max-width: 1110px) and (orientation: portrait) {
+  #root { --panorama-height: min(26svh, 29vw) }
+  main:has(.panorama) { --card: min(28vw, 273px) }
+}
 @media (max-width: 740px) {
-  #root { --panorama-height: clamp(122px, 32.5vw, 164px) }
+  #root { --panorama-height: clamp(105px, min(32.5vw, 16svh), 164px) }
   main:has(.panorama) {
-    --pair: min(422px, min(89cqw, 500px) * .97);
-    --horse: min(26vw, var(--pair) * .42);
-    --card: calc(var(--pair) * .52);
+    --announcement-width: clamp(312px, 64svh - 170px, 500px);
+    --horse: min(24vw, 12svh, 156px);
+    --card: clamp(133px, 32svh - 82px, 218px);
     --gate: min(92cqw, 592px);
   }
-  .rider { left: auto; right: max(6px, 50% - var(--gate)/2 - 9px) }
-  .panorama + .entry { margin-top: calc(var(--horse) * .45 + 9px) }
-  .masthead:has(.countdown) {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    grid-template-rows: auto auto;
-    padding: 7px 0 clamp(22px, 6.35vw, 34px);
-    column-gap: 10px;
-    row-gap: 6px;
-  }
-  .masthead:has(.countdown) .edition { display: flex; font-size: 0; padding: 0; margin: 0; border: none; gap: 0 }
+  .rider { left: auto; right: max(6px, 50% - var(--gate)/2 - 9px); transform: translateY(-65%) }
+  .panorama + .entry { margin-top: calc(var(--horse) * .35 + 7px) }
+  .masthead:has(.countdown) .edition { gap: 0; font-size: 0 }
   .masthead:has(.countdown) .monogram { height: 30px; width: 34px }
-  .masthead .countdown { grid-column: 1/-1; justify-content: center; margin-left: 0 }
   .masthead .count-label { justify-content: center; font-size: .84rem; gap: 10px }
   .masthead .count-label button { margin-left: 12px }
   .hero:has(.keepsakes) {
     grid-template-areas: "title title" "note art";
     grid-template-columns: 45% 52%;
     grid-template-rows: auto auto;
-    padding-block: 28px;
-    row-gap: 26px;
+    max-width: var(--announcement-width);
+    padding-block: clamp(16px, 3svh, 28px) 14px;
+    row-gap: clamp(16px, 2.5svh, 26px);
     justify-content: space-between;
   }
+  .keepsakes { width: min(97%, var(--card)) }
   .keepsakes + .message { margin-block: 0; align-self: center; padding-bottom: 22px }
   .keepsakes + .message .letter { font-size: 1rem; line-height: 1.45; text-wrap: pretty }
   .keepsakes + .message .signature { font-size: 1.65rem; line-height: 1.1; margin-top: 13px }
   .signature span { display: block }
 }
 @media (max-width: 565px) {
-  main:has(.panorama) { --gate: calc(100cqw - 28px); --pair: min(422px, (100cqw - 44px) * .97) }
-  .masthead:has(.countdown) > span { font-size: clamp(.63rem, 2.9vw, .8rem) }
+  main:has(.panorama) { --gate: calc(100cqw - 28px) }
+  /* The flame rises between the logo and date. Keep the date above its tip. */
+  .masthead:has(.countdown) { padding-bottom: calc(var(--panorama-height) * .09) }
+  .masthead:has(.countdown) .edition { padding-left: 9px }
 }
 @media (max-width: 385px) {
   .masthead:has(.countdown) .edition { display: none }
   .masthead .count-label { font-size: .795rem; gap: 5px }
   .masthead .count-label button { margin-left: 5px }
   .keepsakes + .message .letter { font-size: .95rem }
+}
+@media (min-width: 350px) and (max-width: 375px) {
+  .announcement .kicker { font-size: 3.16cqw }
+  .announcement .kicker span { display: inline; font-size: inherit }
+}
+@media (max-width: 740px) and (max-height: 755px) {
+  .hero:has(.keepsakes) { padding-block: 15px 8px; row-gap: 13px }
+  .keepsakes + .message { padding-bottom: 10px }
+  .keepsakes + .message .letter { padding-top: 10px; font-size: .94rem; line-height: 1.36 }
+  .keepsakes + .message .signature { margin-top: 9px; font-size: 1.5rem }
 }
 @media (max-width: 740px), (max-height: 500px) and (max-width: 940px) {
   .masthead .count-values, .masthead .countdown strong {
@@ -240,4 +246,7 @@ main:has(.panorama) {
 }
 @media (max-height: 500px) {
   #root { --panorama-height: max(105px, 17.36vw) }
+}
+@media (max-height: 500px) and (max-width: 740px) {
+  main:has(.panorama) { --horse: min(24vw, 156px) }
 }

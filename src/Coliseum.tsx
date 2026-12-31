@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { App, type AppProps } from './App'
 import { Rider } from './Rider'
+import { Breeze } from './Breeze'
 import { Card } from './Card'
 import { presentTorch } from './torch'
 import './stadium.css'
@@ -30,7 +31,7 @@ function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean)
   function scrollToForm() {
     const title = document.getElementById('reply-title')
     if (!title) return cancel()
-    const target = document.querySelector<HTMLElement>('#rsvp input:enabled, #rsvp textarea:enabled') ?? title
+    const target = document.querySelector<HTMLElement>('#rsvp input:enabled') ?? title
     const start = window.scrollY
     const margin = parseFloat(getComputedStyle(title).scrollMarginTop) || 0
     const distance = Math.min(title.getBoundingClientRect().top - margin,
@@ -62,12 +63,34 @@ function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean)
 // bitmap. Its local x=0 is the centre of the rim (836,8) at every breakpoint.
 const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: boolean, checking: boolean }) {
   const effects = useRef<SVGSVGElement>(null)
+  // Coming back from the form resumes the scenery without replaying the throw.
+  useEffect(() => {
+    const scene = effects.current!.parentElement!
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let onScreen = false
+    function update() {
+      scene.dataset.moving = String(onScreen && !document.hidden && !reduced.matches)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting
+      update()
+    })
+    observer.observe(scene)
+    reduced.addEventListener('change', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      observer.disconnect()
+      reduced.removeEventListener('change', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
   // Start alongside App's ticket focus effect, including when there is no motion.
   useEffect(() => playUnlock(effects.current!, unlocked, checking), [unlocked, checking])
   return <div className="panorama" aria-hidden="true">
     <div className="sunset-crop">
       <img alt="" src={base + 'coliseum-paper-sunset.png'} width="1672" height="312" fetchPriority="high"
         onError={e => { e.currentTarget.hidden = true }}/>
+      <Breeze/>
     </div>
     <svg ref={effects} className="landscape" viewBox="-240 0 480 312" preserveAspectRatio="none" focusable="false">
       <defs>
@@ -97,6 +120,11 @@ const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: bool
         </g>
         {Array.from({length: 6}, (_, i) =>
           <path className="ember" opacity="0" key={i} fill={i % 3 ? '#ffc11f' : '#ec7110'} d="M0-3L1.7 0L0 3L-1.7 0Z"/>)}
+        <g className="cinders" fill="#ff9916" opacity="0">
+          <ellipse cx="-7" cy="-12" rx="1.5" ry="2.3"/>
+          <ellipse cx="11" cy="-14" rx="1.4" ry="2"/>
+          <ellipse cx="3" cy="-18" rx="1.3" ry="2.2"/>
+        </g>
       </g>
     </svg>
     <Rider/>

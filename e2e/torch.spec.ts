@@ -1,24 +1,34 @@
 import { expect, test, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
+import { scriptRoute } from '../tests/urls'
+import { button, codeInput } from './locators'
 
 const reply = { ok: true, group: 'Saturday', mode: 'Test', revision: 0,
   events: [{ id: 'party', title: 'Sample event', closed: false }] }
-const code = (page: Page) => page.getByLabel('Enter invitation code')
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 async function freeze(page: Page) {
-  await page.clock.install({ time: new Date('2027-05-14T23:29:30Z') })
-  await page.clock.pauseAt(new Date('2027-05-14T23:29:58Z'))
+  await page.clock.install({ time: new Date('2027-05-14T06:59:30Z') })
+  await page.clock.pauseAt(new Date('2027-05-14T06:59:58Z'))
   await page.goto('./')
-  await expect(code(page)).toBeVisible()
+  await expect(codeInput(page)).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+}
+
+async function openWithValidLookup(page: Page) {
+  await page.route(scriptRoute, route => route.fulfill({ json: reply }))
+  await freeze(page)
+}
+
+async function submitCode(page: Page, value = randomBytes(6).toString('hex')) {
+  await codeInput(page).fill(value)
+  await codeInput(page).press('Enter')
 }
 
 test('only a verified lookup starts the throw and lights the burner once per invitation', async ({page}) => {
   let requests = 0
   let resume!: () => void
   const gate = new Promise<void>(resolve => { resume = resolve })
-  await page.route('https://script.google.com/**', async route => {
+  await page.route(scriptRoute, async route => {
     requests++
     if (requests === 1) return route.abort()
     if (requests === 2) return route.fulfill({json:{ok:false,error:'invalid'}})
@@ -32,20 +42,19 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   const resting = await arm.getAttribute('transform')
   const initialRider = await page.locator('.rider').boundingBox()
   const typed = randomBytes(6).toString('hex')
-  await code(page).fill(typed)
-  await code(page).press('Enter')
+  await submitCode(page, typed)
   await expect(page.getByRole('alert')).toContainText('try again')
-  await expect(code(page)).toHaveValue(typed)
+  await expect(codeInput(page)).toHaveValue(typed)
   await expect(svg).toHaveAttribute('data-lit','false')
-  await code(page).press('Enter')
+  await codeInput(page).press('Enter')
   await expect(page.getByRole('alert')).toContainText('didn’t work')
   await page.clock.runFor(1700)
   await expect(svg).toHaveAttribute('data-lit','false')
   await expect(page.locator('article')).toHaveCount(0)
-  await code(page).press('Enter')
+  await codeInput(page).press('Enter')
   await expect(button(page,'RSVP')).toBeDisabled()
   await expect(page.locator('#hint')).toHaveText('Checking your code…')
-  await code(page).press('Enter')
+  await codeInput(page).press('Enter')
   await page.clock.runFor(1800)
   await expect(svg).toHaveAttribute('data-phase','checking')
   expect(requests).toBe(3)
@@ -111,10 +120,9 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   await expect(svg).toHaveAttribute('data-transitions',',true')
   await button(page,'Enter another code').evaluate(b => (b as HTMLButtonElement).click())
   await expect(svg).toHaveAttribute('data-phase','idle')
-  await expect(code(page)).toHaveValue('')
+  await expect(codeInput(page)).toHaveValue('')
   await expect(svg).toHaveAttribute('data-lit','false')
 })
-
 
 async function anchors(page: Page) {
   return page.locator('.panorama').evaluate(el => {
@@ -129,8 +137,7 @@ async function anchors(page: Page) {
 for (const [width, height] of [[2240,1196],[1440,1093],[390,844],[320,568]]) {
   test(`articulated arm, release and impact at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height})
-    await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-    await freeze(page)
+    await openWithValidLookup(page)
     const banner = page.locator('.landscape')
     const trail = page.locator('[data-fx=trail]')
     const start = await anchors(page)
@@ -138,8 +145,7 @@ for (const [width, height] of [[2240,1196],[1440,1093],[390,844],[320,568]]) {
     const joints = page.locator('[data-fx=shoulder], [data-fx=elbow], [data-fx=wrist]')
     const angles = () => joints.evaluateAll(parts => parts.map(el => el.getAttribute('transform')))
     const resting = await angles()
-    await code(page).fill(randomBytes(6).toString('hex'))
-    await code(page).press('Enter')
+    await submitCode(page)
     await expect(banner).toHaveAttribute('data-phase','windup')
     await page.clock.runFor(245)
     const drawn = await anchors(page)
@@ -193,12 +199,10 @@ for (const [width, height] of [[2240,1196],[1440,1093],[390,844],[320,568]]) {
 }
 
 test('an unlocked invitation moves to the form only after the flame settles', async ({page}) => {
-  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-  await freeze(page)
+  await openWithValidLookup(page)
   const banner = page.locator('.landscape')
   const name = page.locator('#guest-name')
-  await code(page).fill(randomBytes(6).toString('hex'))
-  await code(page).press('Enter')
+  await submitCode(page)
   await expect(banner).toHaveAttribute('data-phase','windup')
   await page.clock.runFor(1200)
   await expect(banner).toHaveAttribute('data-lit','true')
@@ -217,33 +221,28 @@ test('an unlocked invitation moves to the form only after the flame settles', as
 })
 
 test('the torch does not interrupt a guest who navigates or resets during the throw', async ({page}) => {
-  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-  await freeze(page)
+  await openWithValidLookup(page)
   const banner = page.locator('.landscape')
-  await code(page).fill(randomBytes(6).toString('hex'))
-  await code(page).press('Enter')
+  await submitCode(page)
   await expect(banner).toHaveAttribute('data-phase','windup')
   await page.keyboard.press('Tab')
   await page.clock.runFor(2200)
   await expect(button(page,'Flip card')).toBeFocused()
   await button(page,'Enter another code').evaluate(el => (el as HTMLButtonElement).click())
-  await code(page).fill(randomBytes(6).toString('hex'))
-  await code(page).press('Enter')
+  await submitCode(page)
   await expect(banner).toHaveAttribute('data-phase','windup')
   await page.clock.runFor(1600)
   await expect(banner).toHaveAttribute('data-phase','settled')
   await button(page,'Enter another code').evaluate(el => (el as HTMLButtonElement).click())
   await page.clock.runFor(500)
-  await expect(code(page)).toBeFocused()
+  await expect(codeInput(page)).toBeFocused()
   await expect(banner).toHaveAttribute('data-lit','false')
   expect(await page.evaluate(() => scrollY)).toBe(0)
 })
 
 test('manual scrolling interrupts the transition without taking focus', async ({page}) => {
-  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-  await freeze(page)
-  await code(page).fill(randomBytes(6).toString('hex'))
-  await code(page).press('Enter')
+  await openWithValidLookup(page)
+  await submitCode(page)
   await expect(page.locator('.landscape')).toHaveAttribute('data-phase','windup')
   await page.clock.runFor(2050)
   const offset = await page.evaluate(() => {
@@ -258,12 +257,10 @@ test('manual scrolling interrupts the transition without taking focus', async ({
 
 test('a rotation during flight settles immediately and a reset cancels the next flight', async ({page}) => {
   await page.setViewportSize({width:390,height:844})
-  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-  await freeze(page)
+  await openWithValidLookup(page)
   const banner = page.locator('.landscape')
   for (let i = 0; i < 2; i++) {
-    await code(page).fill(randomBytes(6).toString('hex'))
-    await code(page).press('Enter')
+    await submitCode(page)
     await expect(banner).toHaveAttribute('data-phase','windup')
     await page.clock.runFor(720)
     await expect(banner).toHaveAttribute('data-phase','flight')
@@ -283,28 +280,37 @@ test('a rotation during flight settles immediately and a reset cancels the next 
 
 test('leaving the banner or enabling reduced motion settles the throw without replay', async ({page, isMobile}) => {
   await page.setViewportSize({width:390,height:844})
-  await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-  await freeze(page)
+  await openWithValidLookup(page)
   const svg = page.locator('.landscape')
-  await code(page).fill(randomBytes(6).toString('hex'))
+  const scene = page.locator('.panorama')
+  const loops = () => scene.evaluate(el => el.getAnimations({subtree:true})
+    .filter(a => a.effect?.getTiming().iterations === Infinity)
+    .map(a => (a as CSSAnimation).animationName))
+  await expect.poll(loops).toEqual(expect.arrayContaining([
+    'billow', 'curl', 'sway', 'rustle', 'sunshine', 'tail-swish', 'cape-lift', 'plume-nod',
+  ]))
+  expect(await loops()).not.toContain('flicker')
+  await codeInput(page).fill(randomBytes(6).toString('hex'))
   if (isMobile) await button(page,'RSVP').tap()
-  else await code(page).press('Enter')
+  else await codeInput(page).press('Enter')
   await expect(svg).toHaveAttribute('data-phase','windup')
   await page.clock.runFor(165)
   await button(page,'View RSVP').evaluate(b => (b as HTMLButtonElement).click())
   await expect(page.locator('#guest-name')).toBeFocused()
   await expect(svg).toHaveAttribute('data-phase','settled')
+  await expect.poll(loops).toEqual([])
   await page.evaluate(() => window.scrollTo({top:0,behavior:'instant'}))
   await page.clock.runFor(100)
   await expect(svg).toHaveAttribute('data-phase','settled')
+  await expect.poll(loops).toEqual(expect.arrayContaining(['billow', 'flicker', 'radiate']))
   await button(page,'Enter another code').evaluate(b => (b as HTMLButtonElement).click())
   await expect(svg).toHaveAttribute('data-lit','false')
-  await code(page).fill(randomBytes(6).toString('hex'))
-  await code(page).press('Enter')
+  await submitCode(page)
   await expect(svg).toHaveAttribute('data-phase','windup')
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(svg).toHaveAttribute('data-phase','settled')
   await expect(svg).toHaveAttribute('data-lit','true')
+  await expect.poll(loops).toEqual([])
   await page.emulateMedia({reducedMotion:'no-preference'})
   await expect(svg).toHaveAttribute('data-phase','settled')
 })
@@ -326,24 +332,26 @@ test('the clock keeps ticking while the numbers are visible below the date', asy
 for (const timezoneId of ['America/Los_Angeles','Asia/Tokyo']) {
   test.describe(timezoneId, () => {
     test.use({timezoneId, reducedMotion:'reduce',viewport:{width:390,height:844}})
-    test('static date, live seconds, graduation and finish remain on Pacific time', async ({page}) => {
-      await page.route('https://script.google.com/**', route => route.fulfill({json:reply}))
-      await freeze(page)
+    test('the date stays fixed and the ribbon switches at each Pacific midnight', async ({page}) => {
+      await openWithValidLookup(page)
       const timer = page.getByRole('timer')
       await expect(timer).toHaveAttribute('aria-live','off')
       await expect(timer.locator('b')).toHaveText(['00','00','00','02'])
       await button(page,'Date only').evaluate(b => (b as HTMLButtonElement).click())
       await expect(timer).toHaveCount(0)
-      await expect(page.locator('time')).toHaveText('May 14, 2027 · 4:30 PM PT')
+      await expect(page.locator('time')).toHaveText('May 14, 2027')
+      await expect(page.locator('time')).toHaveAttribute('datetime', '2027-05-14')
       await page.clock.runFor(1000)
       await button(page,'Show countdown').evaluate(b => (b as HTMLButtonElement).click())
       await expect(timer.locator('b')).toHaveText(['00','00','00','01'])
       await page.clock.runFor(1000)
-      await expect(page.getByText('It’s graduation time! Fight On!')).toBeVisible()
-      await page.clock.fastForward(7200000)
+      const graduationDay = page.getByText('It’s graduation day! Fight On!')
+      await expect(graduationDay).toBeVisible()
+      await page.clock.fastForward(86_399_000)
+      await expect(graduationDay).toBeVisible()
+      await page.clock.runFor(1000)
       await expect(page.getByText('Class of 2027 · Fight On!')).toBeVisible()
-      await code(page).fill(randomBytes(6).toString('hex'))
-      await code(page).press('Enter')
+      await submitCode(page)
       await expect(page.locator('article')).toBeVisible()
     })
   })

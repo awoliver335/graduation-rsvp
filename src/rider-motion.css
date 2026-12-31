@@ -1,0 +1,36 @@
+/* Pivots are in the 887 × 887 print's coordinates. Keep the entire shoulder
+   seam still while the far edge of the cape catches the breeze. */
+@media (prefers-reduced-motion: no-preference) {
+  .panorama[data-moving="true"] .trojan-cape {
+    transform-origin: 465px 378px;
+    animation: cape-lift 4.8s ease-in-out infinite;
+  }
+  .panorama[data-moving="true"] .helmet-plume {
+    transform-origin: 421px 175px;
+    animation: plume-nod 3.6s ease-in-out infinite;
+  }
+  .panorama[data-moving="true"] .horse-tail {
+    transform-origin: 546px 510px;
+    animation: tail-swish 6.4s ease-in-out infinite;
+  }
+}
+
+@keyframes cape-lift {
+  0%, 100% { transform: skewY(1deg) scaleX(.994) }
+  31% { transform: skewY(-2.9deg) scaleX(1.008) }
+  58% { transform: skewY(.65deg) scaleX(.996) }
+  74% { transform: skewY(-1deg) scaleX(1.003) }
+}
+@keyframes plume-nod {
+  0%, 100% { transform: rotate(1.5deg) }
+  36% { transform: rotate(-2.6deg) }
+  68% { transform: rotate(.7deg) }
+  82% { transform: rotate(-.3deg) }
+}
+@keyframes tail-swish {
+  0%, 60%, 100% { transform: rotate(0deg) }
+  13% { transform: rotate(-5deg) }
+  30% { transform: rotate(2.2deg) }
+  44% { transform: rotate(-1.3deg) }
+  80% { transform: rotate(.85deg) }
+}

@@ -1,11 +1,11 @@
 import { defineConfig } from '@playwright/test'
 import { existsSync } from 'node:fs'
+import { previewServer } from './tests/urls'
 
-const baseURL = 'http://127.0.0.1:4281/graduation-rsvp/'
 const chrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 export default defineConfig({
   testDir: './e2e',
-  use: { baseURL },
+  use: { baseURL: previewServer.url },
   projects: [
     {
       name: 'chromium',

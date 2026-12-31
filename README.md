@@ -1,6 +1,48 @@
 # Austin’s Graduation Weekend
 
-[Austin’s graduation site](https://awoliver335.github.io/graduation-rsvp/) uses one address and one QR. Guests can respond signed out. The private **USC_Graduation_and_Party** Sheet and its bound Apps Script control event access and replies.
+[Open the invitation](https://awoliver335.github.io/graduation-rsvp/) · [Run locally](#run-locally) · [Build and test](#build-and-test) · [Review Paper Sunset](#review-paper-sunset) · [Owner upgrade](#owner-upgrade-after-approval)
+
+The public invitation uses one URL and one QR code. Guests can respond without signing in. The private **USC_Graduation_and_Party** Sheet and its bound Apps Script control which events guests see and store their replies.
+
+## Run locally
+
+Use Node.js 24. Run `npm ci` on first setup or after the lockfile changes. To see the released artwork, use the `main` branch. Start the demo from the repository root.
+
+```sh
+npm run demo
+```
+
+Open the address Vite prints under `/graduation-rsvp/`. Choose **Try a sample invitation** or enter a demo code. `npm run dev` starts the same server.
+
+| Local sample | Demo code | Events |
+| --- | --- | --- |
+| Family sample | `SAMPLE-A` | Graduation Ceremony, Graduation Dinner, Graduation Party |
+| Friend sample | `SAMPLE-B` | Graduation Party only |
+
+Sample replies stay in the current tab. **Switch invitation** opens a blank form and **Reset demo** clears sample replies. Use fictional details.
+
+**Use Google Sheet codes** connects to the configured tracker and can write real replies. Its [Friday and Saturday groups](#shared-invitations) differ from the local samples.
+
+On Windows, stop the project’s demo, dev and preview servers with **Ctrl+C** before `npm ci`. Vite can lock Rolldown files and interrupt an install with `EPERM`. If Vite or `jsqr` is missing afterward, stop those servers and repeat `npm ci`.
+
+## Build and test
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs the Apps Script backend against simulated Sheets services and checks client, calendar, countdown and QR behavior. |
+| `npm run test:e2e` | Exercises guest and owner flows using simulated requests. Install the browsers first with `npx playwright install chromium webkit`. |
+| `npm run build` | Type-checks the project and builds the public site in `dist/`. |
+| `npm run preview` | Serves the last build without the sample tools. A configured production endpoint can write real replies. |
+| `npm run build:guest` | Regenerates [Guest.html](google-apps-script/Guest.html) and [licenses.txt](public/licenses.txt) after shared UI, artwork, guest logic or dependency changes. |
+| `npm run build:guest -- --check` | Checks both generated files against the source without rewriting them. |
+
+Before sharing, inspect captures, test fixtures, generated HTML and `dist/` for private data. CI checks file types and known markers. It cannot identify every real code, name or address in a file or image. Keep setup materials, original references, exports and live guest data outside the repository. Local tests cannot verify Google permissions, cross-origin behavior or physical phones.
+
+## Review Paper Sunset
+
+Compare the [desktop](docs/screenshots/desktop.png) and [phone](docs/screenshots/mobile.png) layouts or watch the torch animation on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). The [visual review guide](docs/visual-review.md) covers all screen sizes, animation stages, RSVP states and capture commands.
+
+## Shared invitations
 
 | Owner label | Events unlocked | Guest counts |
 | --- | --- | --- |
@@ -9,33 +51,7 @@
 
 Counts include the respondent and children. Dinner and party require a companion’s full name for two attendees. The Coliseum is decorative. A ceremony response helps Austin plan and does not reserve a USC seat.
 
-## Review Paper Sunset
-
-Compare the [desktop](docs/screenshots/desktop.png), [laptop](docs/screenshots/laptop.png), [tablet](docs/screenshots/tablet.png), [phone](docs/screenshots/mobile.png) and [small phone](docs/screenshots/compact.png) layouts. Check the [card reverse](docs/screenshots/reverse.png), [invalid code](docs/screenshots/invalid.png), [form](docs/screenshots/rsvp.png) and [saved reply](docs/screenshots/receipt.png).
-
-Watch the sword throw and torch lighting on [desktop](docs/previews/torch.mp4) and [mobile](docs/previews/torch-mobile.mp4). The slow-motion [desktop](docs/previews/torch-slow.mp4) and [phone](docs/previews/torch-mobile-slow.mp4) clips show the ember leaving the moving sword tip and reaching the burner. Only a successful invitation lookup starts the animation. Once the flame settles, the page scrolls to **Your RSVP** and focuses **Full name**. Guests can choose **View RSVP** to skip ahead. Reduced motion opens the form immediately.
-
-## Run locally
-
-Use Node.js 24. Run `npm ci` for first setup or a changed lockfile. Start the local server with `npm run demo` or `npm run dev`. Open the printed address under `/graduation-rsvp/`. Select **Try a sample invitation** and choose a local sample.
-
-| Sample | Demo code | Events |
-| --- | --- | --- |
-| Family sample | `SAMPLE-A` | Graduation Ceremony, Graduation Dinner, Graduation Party |
-| Friend sample | `SAMPLE-B` | Graduation Party only |
-
-Use fictional details. **Switch invitation** opens a blank invitation and **Reset demo** clears the local replies. The sample event lists are local to the demo. Google Sheet mode uses the owner's configured groups.
-
-On Windows, stop the project’s demo, dev and preview servers with **Ctrl+C** before `npm ci`. Vite can lock Rolldown files and interrupt an install with `EPERM`. If Vite or `jsqr` is missing afterward, stop those servers and repeat `npm ci`.
-
-- `npm run build:guest` regenerates the bundled Google backup from source. Run it after changes to shared UI, artwork or guest logic. Verify with `npm run build:guest -- --check`.
-- `npm test` checks the backend against simulated Sheets services, plus calendar and QR behavior.
-- `npx playwright install chromium webkit` then `npm run test:e2e` exercises browser flows with simulated requests.
-- `npm run build` then `npm run preview` serves the static build without sample tools. A configured production endpoint can make real writes.
-
-Refresh stills with `node scripts/screenshots.mjs` and silent recordings with `node scripts/screenshots.mjs --video`. Recording requires FFmpeg on PATH or in `FFMPEG_PATH`. Captures use a fixed clock and fictional data. The live countdown uses the current clock and Pacific graduation time.
-
-Before sharing, inspect the captures, test fixtures, generated HTML and `dist/` for private data. CI checks file types and known markers. It cannot identify every real code, name or address in a file or image. Keep setup materials, original references, exports and live guest data outside the repository. Local tests cannot verify Google permissions, cross-origin behavior or physical phones.
+[Check the Sheet](#check-the-private-sheet) · [Manage codes](#configure-or-rotate-codes) · [Release and verify](#release-and-verify) · [Correct a reply](#correct-a-reply) · [Roll back](#roll-back-a-release)
 
 ## Owner upgrade after approval
 

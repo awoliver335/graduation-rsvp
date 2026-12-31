@@ -39,7 +39,7 @@
   margin-bottom: 18px;
 }
 .rsvp .count-children { grid-column: 1/-1; font-size: .94rem; color: var(--soft) }
-.rsvp .person-field input, .rsvp textarea, .rsvp .stepper input {
+.rsvp .person-field input, .rsvp .stepper input {
   background: #fffdf6;
   border: 1px solid #796858;
   margin-top: 6px;
@@ -49,7 +49,6 @@
   min-height: 48px;
   border-radius: 6px;
   display: block;
-  resize: vertical;
   font: inherit;
   font-size: 1rem;
   font-weight: 500;
@@ -165,8 +164,6 @@
 .rsvp .stepper input::-webkit-inner-spin-button,
 .rsvp .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }
 .rsvp .thanks { font-size: 1.25rem; font-weight: 650; margin: 0 0 22px }
-.rsvp .note { display: block; padding-top: 4px }
-.rsvp .note small { font-size: .94rem; font-weight: 500 }
 .rsvp .privacy {
   display: flex;
   gap: 8px;

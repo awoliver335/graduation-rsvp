@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { ArrowDown, ArrowRight, CheckCircle2, Ticket } from 'lucide-react'
+import { ArrowDown, ArrowRight, CheckCircle2, Eye, EyeOff, Ticket } from 'lucide-react'
 import { Countdown } from './Countdown'
 import { Rsvp } from './Rsvp'
 import { useInvitation } from './useInvitation'
@@ -44,6 +44,7 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
   const session = useInvitation(request)
   const { invitation, busy, notice, unreadable, credential } = session
   const [code, setCode] = useState('')
+  const [showCode, setShowCode] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const next = useRef<HTMLButtonElement>(null)
   const opened = useRef(false)
@@ -51,6 +52,7 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
   useEffect(() => {
     if (unlocked) {
       setCode('')
+      setShowCode(false)
       next.current?.focus({ preventScroll: true })
       // After keyboard entry from a scrolled page, bring the flame back into
       // view when both it and the next action will fit.
@@ -73,7 +75,6 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
   return <>
     <header className="masthead">
       <i className="monogram" aria-hidden="true"/>
-      <span>Austin’s Graduation Weekend</span>
       <div className="edition"><i aria-hidden="true">★ ★ ★</i> Los Angeles, CA</div>
     </header>
     <main>
@@ -83,7 +84,7 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
         {unlocked ? <div className="entry-row unlocked">
           <strong><CheckCircle2/> Invitation unlocked.</strong>
           <button className="primary" ref={next} onClick={() => {
-            const field = document.querySelector<HTMLElement>('#rsvp input:enabled, #rsvp textarea:enabled')
+            const field = document.querySelector<HTMLElement>('#rsvp input:enabled')
             const title = document.getElementById('reply-title')
             const target = field || title
             target?.focus({ preventScroll: true })
@@ -92,15 +93,21 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
         </div> : <>
           <form onSubmit={e => { e.preventDefault(); choose(code) }} autoComplete="off">
             <div className="entry-row">
-              <label className="code-field">
+              <div className="code-field">
                 <Ticket aria-hidden="true"/>
-                <span className="sr-only">Enter invitation code</span>
-                <input ref={input} type="password" id="invitation-code" aria-describedby={notice ? 'hint code-error' : 'hint'}
+                <label className="sr-only" htmlFor="invitation-code">Enter invitation code</label>
+                <input ref={input} type={showCode ? 'text' : 'password'} id="invitation-code" aria-describedby={notice ? 'hint code-error' : 'hint'}
                   aria-invalid={!!notice && notice === messages.invalid}
                   autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false}
-                  placeholder="Enter invitation code" maxLength={96} required
+                  placeholder="Invitation code" maxLength={96} required
                   value={code} onChange={e => setCode(e.target.value)} readOnly={busy}/>
-              </label>
+                <button type="button" className="code-visibility" aria-controls="invitation-code"
+                  aria-label={showCode ? 'Hide code' : 'Show code'}
+                  onPointerDown={e => { if (document.activeElement === input.current) e.preventDefault() }}
+                  onClick={() => setShowCode(visible => !visible)}>
+                  {showCode ? <EyeOff aria-hidden="true"/> : <Eye aria-hidden="true"/>}
+                </button>
+              </div>
               <button className="primary" disabled={busy}>RSVP <ArrowRight/></button>
             </div>
           </form>
@@ -127,10 +134,5 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
       {invitation ? preview?.controls(busy) : preview?.entry(choose, busy)}
       {invitation && <Rsvp session={session} invitation={invitation}/>}
     </main>
-    <footer>
-      <span>A personal celebration with Austin</span>
-      <span aria-hidden="true" className="footer-stars">★ ★ ★</span>
-      <span>No USC ceremony or game admission</span>
-    </footer>
   </>
 }

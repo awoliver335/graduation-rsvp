@@ -13,6 +13,20 @@ const dir = 'docs/screenshots/'
 mkdirSync(dir, { recursive: true })
 try {
   const root = 'http://127.0.0.1:5196/graduation-rsvp/'
+  // Playwright's clock advances the sword and scroll, but CSS uses real time.
+  // Sample the wind and flame at the same rate, independent of capture speed.
+  async function sampleScene(page, elapsed = 0) {
+    await page.evaluate(time => {
+      for (const animation of document.getAnimations()) {
+        if (animation.effect.getTiming().iterations === Infinity) {
+          animation.pause()
+          animation.currentTime = time
+        } else {
+          animation.finish()
+        }
+      }
+    }, elapsed)
+  }
   async function open(width,height,deviceScaleFactor = 1) {
     const page = await browser.newPage({ viewport: {width,height}, deviceScaleFactor, hasTouch: width < 800 })
     await page.route('https://**/*', route => route.abort())
@@ -23,7 +37,7 @@ try {
     await page.waitForSelector('h1')
     await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]))
     await page.clock.runFor(100)
-    await page.evaluate(() => document.getAnimations().filter(a => a.effect.getTiming().iterations === 1).forEach(a => a.finish()))
+    await sampleScene(page)
     await page.screenshot()
     return page
   }
@@ -79,6 +93,7 @@ try {
         if (frame === start + Math.ceil(280 / step) - 1) await page.locator('#rsvp').waitFor({state:'attached'})
         const phase = await page.locator('.landscape').getAttribute('data-phase')
         if (phase !== phases.at(-1)) phases.push(phase)
+        await sampleScene(page, frame * step)
         if (!slow && frame === 90 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
           throw new Error('The first field should be focused')
         const png = await page.screenshot({clip})
@@ -108,7 +123,7 @@ try {
     await flip.evaluate(b => b.click())
     await page.screenshot({path:dir+'reverse'+suffix+'.png',animations:'disabled'})
     await flip.evaluate(b => b.click())
-    await page.evaluate(() => document.getAnimations().forEach(a => a.finish()))
+    await sampleScene(page)
     await page.getByLabel('Enter invitation code').fill('incorrect')
     await page.keyboard.press('Enter')
     await page.clock.runFor(320)
@@ -136,6 +151,7 @@ try {
           throw new Error('The lit torch should advance to the RSVP form')
         await goTop(page)
       }
+      await sampleScene(page, at)
       await shot(name)
     }
     await page.locator('#guest-name').fill('Alex Example')

@@ -160,7 +160,6 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
   const { events, revision, mode } = invitation
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [note, setNote] = useState('')
   const [answers, setAnswers] = useState<Drafts>({})
   const [confirmed, setConfirmed] = useState<Drafts>({})
   const [attempted, setAttempted] = useState(false)
@@ -203,7 +202,7 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
       }
     })
     const saved = await save(uncertain ? undefined : {
-      name: name.trim(), email: email.trim().toLowerCase(), note: note.trim(), answers: choices,
+      name: name.trim(), email: email.trim().toLowerCase(), note: '', answers: choices,
     })
     if (saved) {
       setConfirmed({ ...confirmed, ...Object.fromEntries(open.map(event => [event.id, answers[event.id]])) })
@@ -242,13 +241,9 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
               </fieldset>}
           </div>
         </article>)}
-      {editing && <>
-        <label className="note">Dietary or accessibility needs <small>(optional)</small>
-          <textarea rows={2} maxLength={500} autoComplete="off" disabled={busy || uncertain}
-            value={note} onChange={e => setNote(e.target.value)} />
-        </label>
-        <p className="privacy"><LockKeyhole /><span>Austin receives your contact details, attendance and note in a private planning sheet.</span></p>
-      </>}
+      {editing && <p className="privacy"><LockKeyhole /><span>
+        Austin keeps your contact details and RSVP in a private spreadsheet.
+      </span></p>}
       {!editing && <p className="privacy"><LockKeyhole /><span>
         {receipt && open.length > 0 ? 'You can edit here until you leave this page or enter another code. ' : ''}
         Need to change a reply? Contact Austin.

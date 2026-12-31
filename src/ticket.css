@@ -153,6 +153,12 @@
   .panorama + .entry .unlocked .primary { font-size: 1rem }
   .panorama + .entry .entry-row .primary { gap: 5px }
 }
+@media (max-height: 755px) and (max-width: 565px) {
+  .panorama + .entry > form:not(.backup) { padding-top: 11px }
+  .panorama + .entry .code-field input { height: 44px }
+  .panorama + .entry #hint { margin-block: 4px 10px }
+  .panorama + .entry .unlocked { min-height: 104px }
+}
 @media (max-height: 500px) and (min-width: 566px) and (max-width: 740px) {
   .panorama + .entry > form:not(.backup) { padding-top: 12px }
   .panorama + .entry #hint { margin-block: 5px 12px }

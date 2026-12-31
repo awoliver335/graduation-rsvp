@@ -1,0 +1,80 @@
+/* The stationary panorama remains the fallback when the page is hidden,
+   the scene is out of view or the guest opts out of motion. */
+.breeze { display: none }
+.panorama[data-moving=true] .sunset-crop img:not([hidden]) + .breeze { display: block }
+.flag {
+  animation: billow var(--wave) ease-in-out var(--lag) infinite;
+}
+.flag-end {
+  animation: curl var(--wave) ease-in-out calc(var(--lag) + .27s) infinite;
+}
+@keyframes billow {
+  0%, 100% { transform: skewY(-3deg) }
+  33% { transform: skewY(-19deg) scaleX(1.06) }
+  63% { transform: skewY(5deg) scaleX(.91) }
+  82% { transform: skewY(-9deg) }
+}
+@keyframes curl {
+  0%, 100% { transform: skewY(4deg) }
+  33% { transform: skewY(-24deg) scaleX(.9) }
+  63% { transform: skewY(9deg) }
+  82% { transform: skewY(-12deg) scaleX(1.05) }
+}
+.palm { animation: sway 6.3s ease-in-out infinite }
+.bush { animation: rustle 4.1s ease-in-out infinite }
+@keyframes sway {
+  0%, 100% { transform: skewX(.45deg) }
+  38% { transform: skewX(-1.25deg) }
+  67% { transform: skewX(.12deg) }
+  79% { transform: skewX(-.55deg) }
+}
+@keyframes rustle {
+  0%, 100% { transform: skewX(.5deg) }
+  36% { transform: skewX(-2.15deg) }
+  60% { transform: skewX(.2deg) }
+  75% { transform: skewX(-1.1deg) }
+}
+.sun-rays path {
+  transform-origin: 406px 123px;
+  animation: sunshine 7.5s ease-in-out infinite alternate;
+}
+.sun-rays path:nth-child(2) { animation-delay: -4s }
+.sun-rays path:nth-child(3) { animation-delay: -9s }
+@keyframes sunshine {
+  from { opacity: .04; transform: rotate(-1deg) }
+  to { opacity: .46; transform: rotate(2.2deg) }
+}
+
+/* Only take over after the existing ignition has finished. Local SVG
+   coordinates keep the base of each tongue of fire fixed to the rim. */
+.panorama[data-moving=true] .landscape[data-phase=settled] {
+  & [data-fx=fire] > path { animation: flicker 1.05s ease-in-out infinite }
+  & [data-fx=fire] > path:nth-child(2) { animation-duration: .79s; animation-direction: reverse }
+  & [data-fx=heart] { animation: flicker .64s ease-in-out -.24s infinite }
+  & [data-fx=glow] { animation: radiate 1.65s ease-in-out infinite }
+  & [data-fx=stone] { animation: reflection 2.1s ease-in-out infinite alternate }
+  & .cinders { opacity: 1 }
+  & .cinders ellipse { animation: drift 2.3s ease-out infinite }
+  & .cinders ellipse:nth-child(2) { animation-delay: -.86s; animation-duration: 2.7s }
+  & .cinders ellipse:nth-child(3) { animation-delay: -1.47s; animation-duration: 3.1s }
+}
+@keyframes flicker {
+  0%, 100% { transform: skewX(3deg) scaleY(.96) }
+  23% { transform: skewX(-6deg) scale(.94, 1.08) }
+  44% { transform: skewX(-2deg) scale(1.03, .92) }
+  69% { transform: skewX(5deg) scale(.98, 1.04) }
+  87% { transform: skewX(-3deg) scaleY(.95) }
+}
+@keyframes radiate {
+  0%, 100% { opacity: .66; transform: scale(1.05) }
+  34% { opacity: .93; transform: scale(1.36) }
+  56% { opacity: .73; transform: scale(1.14) }
+  74% { opacity: .88; transform: scale(1.22) }
+}
+@keyframes reflection { from { opacity: .35 } to { opacity: .64 } }
+@keyframes drift {
+  0% { opacity: 0; transform: translate(0, 0) }
+  14% { opacity: .95 }
+  38% { opacity: .8; transform: translate(7px, -23px) scale(.87) }
+  70%, 100% { opacity: 0; transform: translate(12px, -50px) scale(.4) }
+}

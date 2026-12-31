@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { randomBytes } from 'node:crypto'
+import { scriptRoute } from '../tests/urls'
+import { button, codeInput } from './locators'
 
 const sample = {
   ok: true, group: 'Saturday', mode: 'Test', revision: 0,
@@ -59,7 +61,7 @@ async function checkScene(page: Page) {
   expect(panel.x + panel.width / 2).toBeCloseTo(width / 2, 0)
   expect(panel.width).toBeLessThanOrEqual(592)
   // The entire red stub remains a single tap target after code entry.
-  const stub = (await page.locator('.entry-row button').boundingBox())!
+  const stub = (await page.locator('.entry-row .primary').boundingBox())!
   const label = (await page.locator('.entry-row input, .entry-row strong').boundingBox())!
   expect(stub.x).toBeGreaterThan(label.x + label.width)
   expect(stub.x + stub.width).toBeCloseTo(panel.x + panel.width, 0)
@@ -90,7 +92,7 @@ async function checkScene(page: Page) {
 }
 
 for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 1], [1024, 768, 1], [1440, 1093, 1], [844, 390, 1],
-  [320, 568, 1], [720, 450, 2], [2240, 1196, 1]]) {
+  [320, 568, 1], [375, 667, 1], [720, 450, 2], [1280, 720, 1], [1905, 903, 1], [2240, 1196, 1]]) {
   test.describe(width + 'px at ' + scale * 100 + '%', () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' })
     test('header, rider, subpath, keyboard flip, long addresses and tap targets', async ({ page, isMobile }) => {
@@ -98,9 +100,14 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       page.on('pageerror', err => errors.push(err.message))
       await page.clock.setFixedTime(new Date('2027-01-14T11:29:30Z'))
       await page.goto('./')
-      await expect(page.getByLabel('Enter invitation code')).toBeVisible()
+      await expect(codeInput(page)).toBeVisible()
       await checkFit(page)
-      const action = page.getByRole('button', { name: 'RSVP', exact: true })
+      if (height >= 667) {
+        for (const el of ['.announcement', '.letter', '.signature', '.card', '.flip']) {
+          await expect(page.locator(el)).toBeInViewport({ratio: .9999})
+        }
+      }
+      const action = button(page, 'RSVP')
       if (scale === 1) await expect(action).toBeInViewport({ ratio: 1 })
       await expect(page.getByRole('article')).toHaveCount(0)
       const header = page.locator('.masthead .countdown')
@@ -140,7 +147,7 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await expect(reverse).toBeHidden()
       if (width === 390) await checkAxe(page)
       let attempts = 0
-      await page.route('https://script.google.com/**', route => {
+      await page.route(scriptRoute, route => {
         attempts++
         return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: sample })
       })
@@ -149,7 +156,7 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await expect(page).toHaveURL(/\/graduation-rsvp\/$/)
       await expect(page.getByRole('article')).toHaveCount(0)
       expect(attempts).toBe(0)
-      const code = page.getByLabel('Enter invitation code')
+      const code = codeInput(page)
       if (width === 390) {
         // Simulate the usable viewport shrinking as the software keyboard opens.
         await page.setViewportSize({width, height: 430})
@@ -199,12 +206,12 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
 
 test('missing banner, rider and card artwork cannot block code entry', async ({ page }) => {
   await page.route('**/{mortarboard.svg,coliseum-paper-sunset.png,mounted-trojan-01.png}', route => route.abort())
-  await page.route('https://script.google.com/**', route => route.fulfill({ json: sample }))
+  await page.route(scriptRoute, route => route.fulfill({ json: sample }))
   await page.goto('./')
   await expect(page.locator('.sunset-crop img')).toBeHidden()
   await expect(page.locator('.rider')).toBeHidden()
   await expect(page.locator('.flight')).toBeHidden()
-  await page.getByLabel('Enter invitation code').fill(randomBytes(8).toString('hex'))
-  await page.getByRole('button', { name: 'RSVP', exact: true }).click()
+  await codeInput(page).fill(randomBytes(8).toString('hex'))
+  await button(page, 'RSVP').click()
   await expect(page.locator('#rsvp')).toBeVisible()
 })

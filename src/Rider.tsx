@@ -1,8 +1,14 @@
 import { memo } from 'react'
+import './rider-motion.css'
 
 // Trace in the original 887-square print. The far arm disappears under the helmet
 // and cape. Split it at the bracer and glove so the elbow and wrist can bend.
 const arm = 'M150 -1H301V218L327 253L325 261L339 271L335 305Q356 295 372 293L377 306Q357 320 351 335L318 313L286 284L240 228L210 216H150Z'
+// Follow the clear space between the paper layers, cutting only at the
+// helmet rim, shoulder and rump. The horse's body and feet stay planted.
+const plume = 'M302 8H691V254L655 285H513L481 213L469 200C451 167 406 161 376 185L302 165Z'
+const cape = 'M465 290H636L706 231H885V509H694L649 479L616 471L543 481L465 468Z'
+const tail = 'M546 484L616 474L665 490L718 515H861V730H640L579 656L567 562L546 530Z'
 
 export const Rider = memo(function Rider() {
   return <div className="rider" aria-hidden="true">
@@ -11,7 +17,17 @@ export const Rider = memo(function Rider() {
         <image id="mounted-art" href={import.meta.env.BASE_URL + 'mounted-trojan-01.png'} width="887" height="887"
           onError={e => e.currentTarget.closest('.rider')?.setAttribute('hidden', '')}/>
         <clipPath id="body-cut">
-          <path clipRule="evenodd" d={'M0 0H887V887H0Z' + arm}/>
+          <path clipRule="evenodd" d={'M0 0H887V887H0Z' + arm + plume + cape + tail}/>
+        </clipPath>
+        {/* Overlap the fixed print slightly behind each moving joint. */}
+        <clipPath id="plume-cut">
+          <path d={plume}/><path d="M375 166H469V209L375 192Z"/>
+        </clipPath>
+        <clipPath id="cape-cut">
+          <path d={cape}/><rect x="458" y="305" width="14" height="151"/>
+        </clipPath>
+        <clipPath id="tail-cut">
+          <path d={tail}/><rect x="537" y="490" width="15" height="34"/>
         </clipPath>
         <clipPath id="arm-cut"><path d={arm}/></clipPath>
         <clipPath id="sleeve"><path d="M291 274Q305 268 319 254L385 286V345H310Z"/></clipPath>
@@ -50,6 +66,9 @@ export const Rider = memo(function Rider() {
             <g clipPath="url(#arm-cut)"><use href="#mounted-art" clipPath="url(#bracer)"/></g>
           </g>
         </g>
+        <use className="horse-tail" href="#mounted-art" clipPath="url(#tail-cut)"/>
+        <use className="trojan-cape" href="#mounted-art" clipPath="url(#cape-cut)"/>
+        <use className="helmet-plume" href="#mounted-art" clipPath="url(#plume-cut)"/>
         <use href="#mounted-art" clipPath="url(#body-cut)"/>
         {/* The glove grips the sword throughout and passes in front of the plume. */}
         <g data-fx="wrist">
