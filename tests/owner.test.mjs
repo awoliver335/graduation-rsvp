@@ -61,7 +61,7 @@ test('unexpected failures are correlated without disclosing exception text', () 
 test('first save and owner-only receipt are one durable update even after an acknowledgment is lost', () => {
   const t = createTracker(false)
   t.context.setup_()
-  t.context.codes_()
+  t.context.codeDialog_()
   const opened = () => t.state.dialog.hostData
   assert.equal(opened().revision, 0)
   assert.equal(opened().fridaySet || opened().saturdaySet, false)
@@ -86,7 +86,7 @@ test('first save and owner-only receipt are one durable update even after an ack
   assert.deepEqual(t.context.hostUpdate(next), receipt)
   assert.equal(t.context.hostUpdate({ ...next, friday: randomUUID() }).ok, false)
   assert.equal(writes, 1)
-  t.context.codes_()
+  t.context.codeDialog_()
   assert.equal(opened().fridaySet && opened().saturdaySet, true)
   assert.equal(opened().revision, 1)
   assert.equal(opened().changedAt, '2030-01-19 18:00 PT')
@@ -216,7 +216,7 @@ test('existing individual hashes work without migration, corrupt new state canno
   t.props.signingKey = randomUUID()
   const original = { ...t.props }
   t.context.setup_()
-  t.context.codes_()
+  t.context.codeDialog_()
   assert.deepEqual(t.props, original)
   assert.equal(t.state.dialog.hostData.revision, 0)
   assert.equal(t.state.dialog.hostData.fridaySet, true)

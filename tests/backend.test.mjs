@@ -13,7 +13,7 @@ const answer = (id, count, companion = '') => ({ id, status: count ? 'Yes' : 'No
 const friday = () => ({
   group: 'Friday', mode: 'Test', name: 'Sam Rivera', email: '  Sa.m+R@example.com ', note: 'Quiet space please',
   revision: 0, requestId: randomUUID(), editKey: freshKey(),
-  answers: [answer('ceremony', 3), answer('dinner', 2, 'Lee Thomas')],
+  answers: [answer('ceremony', 3), answer('dinner', 2, 'Lee Thomas'), answer('party', 0)],
 })
 const saturday = () => ({ ...friday(), group: 'Saturday', answers: [answer('party', 2, 'Alex Cohen')] })
 const edit = data => ({ ...data, requestId: randomUUID(), revision: data.revision + 1 })
@@ -53,16 +53,105 @@ function legacyTracker() {
   return t
 }
 
+function singleCompanionTracker() {
+  const t = createTracker()
+  t.data.RSVPs[0].splice(20, 1)
+  t.data.RSVPs[0][10] = 'Companion'
+  t.book.getSheetByName('RSVPs').getRange(1, 1, 1000, 20).createFilter()
+  t.book.getSheetByName('Guides').setName('Unrelated')
+  return t
+}
+
+test('existing shared invitations work before setup and upgrade without losing replies, credentials or owner columns', () => {
+  const t = singleCompanionTracker()
+  const family = friday(), party = saturday()
+  family.answers.pop()
+  party.answers[0].companion = '=Literal'
+  Object.assign(t.data.Events[2], { 14: true, 17: { display: '6:30 PM' } })
+  t.data.RSVPs[0][20] = 'Owner column'
+  assert.deepEqual(lookup(t).events.map(e => e.id), ['ceremony', 'dinner'])
+  assert.equal(lookup(t).events[1].arrival, undefined)
+  assert.equal(save(t, friday()).error, 'validation')
+  assert.ok(save(t, family).saved)
+  assert.ok(save(t, party).saved)
+  assert.ok(t.state.writes.every(write => write.width === 20))
+  t.data.RSVPs[2][20] = 'Keep this cell'
+  assert.deepEqual(clone(select(t, 3).record.answers), party.answers)
+  const original = structuredClone(t.data.RSVPs)
+  const settings = structuredClone(t.props)
+  t.state.confirm = () => 'no'
+  t.context.setup_()
+  assert.deepEqual(t.data.RSVPs, original)
+  t.state.confirm = undefined
+  t.context.setup_()
+  const archive = Object.keys(t.data).find(title => title.startsWith('Archive RSVPs '))
+  assert.deepEqual(t.data[archive], original)
+  assert.deepEqual(t.props, settings)
+  assert.deepEqual(t.data.RSVPs[0].slice(20), ['Party companion', 'Owner column'])
+  assert.deepEqual(t.data.RSVPs[1].slice(0, 20), original[1])
+  assert.deepEqual(t.data.RSVPs[2].slice(11, 20), original[2].slice(11, 20))
+  assert.equal(t.data.RSVPs[2][10], '')
+  assert.deepEqual(t.data.RSVPs[2].slice(20), ['=Literal', 'Keep this cell'])
+  assert.equal(t.book.getSheetByName('RSVPs').getFilter().width, 21)
+  assert.deepEqual(lookup(t).events.map(e => e.id), ['ceremony', 'dinner', 'party'])
+  assert.equal(lookup(t).events[1].arrival, '6:30 PM')
+  assert.deepEqual(t.data.Guides.slice(1).map(row => row[0]), ['ceremony', 'dinner', 'party'])
+  assert.deepEqual(clone(select(t, 2).record.answers), family.answers)
+  assert.deepEqual(clone(select(t, 3).record.answers), party.answers)
+  assert.ok(save(t, party).saved)
+  assert.equal(save(t, family).partyUnchanged, undefined)
+  assert.ok(save(t, edit(family)).partyUnchanged)
+  assert.ok(save(t, { ...edit(party), answers: [answer('party', 1)] }).saved)
+  assert.deepEqual(totals(t), [3, 2, 1])
+  t.context.setup_()
+  assert.equal(Object.keys(t.data).filter(title => title.startsWith('Archive RSVPs ')).length, 1)
+  t.context.clearTests_()
+  assert.deepEqual(records(t), [])
+  assert.equal(t.data.RSVPs[2][21], 'Keep this cell')
+})
+
+test('an interrupted companion upgrade resumes safely and keeps pre-upgrade correction receipts valid', () => {
+  const t = singleCompanionTracker()
+  const party = saturday()
+  assert.ok(save(t, party).saved)
+  const { record, epoch } = select(t, 2)
+  const verify = { action: 'correct', id: record.id, revision: record.revision, requestId: randomUUID(), epoch }
+  assert.ok(correct(t, { ...record, ...verify, name: 'Edited guest' }).ok)
+  const sheet = t.book.getSheetByName('RSVPs')
+  const getRange = sheet.getRange
+  sheet.getRange = (...args) => {
+    const range = getRange(...args)
+    if (args[0] === 1 && args[1] === 11) range.setValues = () => { throw new Error('interrupted') }
+    return range
+  }
+  t.context.setup_()
+  assert.equal(t.props.sharedReady, 'no')
+  assert.equal(lookup(t).error, 'unavailable')
+  sheet.getRange = getRange
+  t.context.setup_()
+  assert.equal(t.props.sharedReady, 'yes')
+  assert.equal(t.data.RSVPs[1][10], '')
+  assert.equal(t.data.RSVPs[1][20], party.answers[0].companion)
+  assert.ok(t.context.hostStatus(verify).ok)
+  assert.equal(Object.keys(t.data).filter(title => title.startsWith('Archive RSVPs ')).length, 1)
+})
+
 test('owner setup previews, starts closed and remains safe to run after going Live', () => {
   const t = createTracker(false)
-  assert.deepEqual([...t.state.menu.values()], ['setup_', 'codes_', 'print_', 'correct_', 'clearTests_'])
+  assert.deepEqual([...t.state.menu.values()], ['setup_', 'codes_', 'codeDialog_', 'print_', 'correct_', 'clearTests_'])
   t.state.confirm = () => 'no'
   t.context.setup_()
   assert.deepEqual(t.data, {})
   assert.deepEqual(t.props, {})
   t.state.confirm = undefined
   t.context.setup_()
-  assert.deepEqual(Object.keys(t.data), ['Events', 'RSVPs', 'Summary'])
+  assert.deepEqual(Object.keys(t.data), ['Events', 'RSVPs', 'Guides', 'Summary'])
+  assert.deepEqual(t.data.Guides[0], ['Event ID', 'Guest details', 'More information URL', 'Venue photo URL', 'Photo credit', 'Photo gallery URL'])
+  assert.deepEqual(t.data.Guides.slice(1).map(row => row[0]), ['ceremony', 'dinner', 'party'])
+  assert.equal(t.data.RSVPs[0][10], 'Dinner companion')
+  assert.equal(t.data.RSVPs[0][20], 'Party companion')
+  assert.equal(t.book.getSheetByName('RSVPs').getFilter().width, 21)
+  assert.equal(t.book.getSheetByName('Guides').getFilter().width, 6)
   assert.equal(t.data.Events[1][19], 'Test')
   assert.equal(t.data.Summary[8][1], '=Events!$T$2')
   assert.deepEqual(t.data.Events.slice(1).map(row => row[0]), ['ceremony', 'dinner', 'party'])
@@ -176,7 +265,8 @@ test('only a bound owner can perform administrative actions, with explicit confi
   const t = createTracker()
   t.context.print_()
   assert.deepEqual(clone(t.state.dialog.hostData), { mode: 'print', baseUrl: 'https://awoliver335.github.io/graduation-rsvp/' })
-  t.context.codes_()
+  assert.equal(t.state.menu.get('Generate codes (web form)'), 'codeDialog_')
+  t.context.codeDialog_()
   assert.deepEqual(clone(t.state.dialog.hostData), {
     mode: 'codes', fridaySet: true, saturdaySet: true, revision: 1, changedAt: '2030-01-19 18:00 PT', epoch: 0,
   })
@@ -299,6 +389,7 @@ test('both lookups and save receipts redact guest details, unconfirmed logistics
       { id: 'ceremony', title: 'Ceremony', closed: false },
       { id: 'dinner', title: 'Dinner', closed: false, date: '2031-09-05', start: '19:00', limit: 2,
         venue: 'Visible venue', address: 'Visible street' },
+      { id: 'party', title: 'Party', closed: false, date: '2031-09-06', start: '11:00', end: '13:00', limit: 2 },
     ],
   })
   assert.deepEqual(save(t, data), { ...before, revision: 1, requestId: data.requestId, saved: true })
@@ -310,19 +401,69 @@ test('both lookups and save receipts redact guest details, unconfirmed logistics
   assert.equal(records(t).length, 2)
   assert.ok(!JSON.stringify(t.data).includes(data.editKey))
   t.data.Events[1][13] = true
+  assert.equal(lookup(t).events[0].arrival, undefined)
+  t.data.Events[1][14] = true
   assert.equal(lookup(t).events[0].arrival, 'Arrival note')
+})
+
+test('arrival and guide fields are tied to the invited event ID and confirmed time and location', () => {
+  const t = createTracker()
+  const fields = ['arrival', 'details', 'infoUrl', 'photoUrl', 'photoCredit', 'galleryUrl']
+  for (let i = 1; i <= 3; i++) {
+    const id = t.data.Events[i][0]
+    Object.assign(t.data.Events[i], { 11: 'Private host instructions', 17: '  Enter ' + id + '\nSecond line  ' })
+    t.data.Guides[i] = [id, 'Details ' + id, 'https://example.org/' + id,
+      'https://images.example.org/' + id + '.jpg?x=2', 'Credit ' + id, 'https://example.org/photos#' + id,
+      'Unrelated owner data']
+  }
+  t.data.Guides.push(t.data.Guides.splice(1, 1)[0])
+  for (const [time, place] of [[false, false], [false, true], [true, false], [true, true]]) {
+    t.data.Events.slice(1).forEach(v => { v[13] = time; v[14] = place })
+    for (const group of ['Friday', 'Saturday']) {
+      const view = lookup(t, group)
+      assert.doesNotMatch(JSON.stringify(view), /Private host|Unrelated owner/)
+      if (group === 'Saturday') assert.doesNotMatch(JSON.stringify(view), /ceremony|dinner/i)
+      for (const event of view.events) {
+        const id = event.id
+        const guide = t.data.Guides.find(row => row[0] === id)
+        assert.deepEqual(fields.map(field => event[field]), time && place
+          ? ['Enter ' + id + '\nSecond line', ...guide.slice(1, 6)] : fields.map(() => undefined))
+      }
+    }
+  }
+  const party = saturday()
+  assert.deepEqual(save(t, party).events, lookup(t, 'Saturday').events)
+  assert.deepEqual(save(t, friday()).events, lookup(t).events)
+  t.data.Events[3][13] = false
+  assert.ok(fields.every(field => save(t, party).events[0][field] === undefined))
+})
+
+test('empty instructions, unsafe guide URLs and missing optional guide data never block an RSVP', () => {
+  const t = createTracker()
+  Object.assign(t.data.Events[2], { 14: true, 17: '   ' })
+  t.data.Guides[2] = ['dinner', 'Visible instructions', 'javascript:alert(1)', 'http://example.org/photo.jpg',
+    '', 'https://user:password@example.org/private']
+  const dinner = () => lookup(t).events[1]
+  assert.deepEqual(dinner(), { id: 'dinner', title: 'Dinner', closed: false, date: '2031-09-05', start: '19:00',
+    limit: 2, details: 'Visible instructions' })
+  t.data.Guides[0][1] = 'Unrelated private heading'
+  assert.equal(dinner().details, undefined)
+  t.book.getSheetByName('Guides').setName('Other')
+  assert.equal(dinner().details, undefined)
+  assert.ok(save(t, friday()).saved)
 })
 
 test('3 / 2 / 2, then 3 / 2 / 1 under one email, one write per group and separate summary formulas', () => {
   const t = createTracker()
   const first = friday(), second = saturday()
-  assert.ok(save(t, first).ok)
   assert.ok(save(t, second).ok)
+  assert.ok(save(t, first).partyUnchanged)
   assert.deepEqual(totals(t), [3, 2, 2])
-  const [a, b] = records(t)
+  const [b, a] = records(t)
   assert.equal(a[3], 'sa.m+r@example.com')
   assert.deepEqual(a.slice(4, 12), ['Yes', 3, 'Yes', 2, 'Not applicable', 0, 'Lee Thomas', first.note])
-  assert.deepEqual(b.slice(4, 12), ['Not applicable', 0, 'Not applicable', 0, 'Yes', 2, 'Alex Cohen', second.note])
+  assert.deepEqual(b.slice(4, 12), ['Not applicable', 0, 'Not applicable', 0, 'Yes', 2, '', second.note])
+  assert.equal(b[20], 'Alex Cohen')
   const id = b[0], original = b[12]
   assert.equal(original, Date.parse('2030-01-19T18:00:00Z') / 86400000 + 25569)
   t.state.now += 120000
@@ -332,12 +473,13 @@ test('3 / 2 / 2, then 3 / 2 / 1 under one email, one write per group and separat
   assert.deepEqual(totals(t, 'Live'), [0, 0, 0])
   assert.equal(b[0], id)
   assert.equal(b[10], '')
+  assert.equal(b[20], '')
   assert.equal(b[12], original)
   assert.ok(b[13] > b[12])
   assert.equal(b[14], 2)
   assert.equal(new Set(records(t).map(row => row[3])).size, 1)
   assert.deepEqual(t.state.writes.map(w => [w.name, w.row, w.col, w.width, w.height]),
-    [['RSVPs', 2, 1, 20, 1], ['RSVPs', 3, 1, 20, 1], ['RSVPs', 3, 1, 20, 1]])
+    [['RSVPs', 2, 1, 21, 1], ['RSVPs', 3, 1, 21, 1], ['RSVPs', 2, 1, 21, 1]])
   for (const [i, [col, count, event]] of [['E', 'F', 'ceremony'], ['G', 'H', 'dinner'], ['I', 'J', 'party']].entries()) {
     for (const [offset, mode] of [[1, 'Live'], [4, 'Test']]) {
       const row = t.data.Summary[i + offset]
@@ -358,31 +500,177 @@ test('independent decisions include declines and remove companion data when the 
   const t = createTracker()
   const first = friday()
   for (const [i, [c, d]] of [[3, 0], [0, 1], [0, 0]].entries()) {
-    const data = { ...first, revision: i, requestId: randomUUID(), answers: [answer('ceremony', c), answer('dinner', d)] }
+    const data = { ...first, revision: i, requestId: randomUUID(),
+      answers: [answer('ceremony', c), answer('dinner', d), answer('party', 0)] }
     assert.ok(save(t, data).ok)
     assert.deepEqual(records(t)[0].slice(4, 8), [c ? 'Yes' : 'No', c, d ? 'Yes' : 'No', d])
     assert.equal(records(t)[0][10], '')
   }
-  assert.ok(save(t, { ...saturday(), answers: [answer('party', 0)] }).ok)
+  assert.equal(save(t, { ...saturday(), answers: [answer('party', 0)] }).error, 'contact')
   assert.deepEqual(totals(t), [0, 0, 0])
+})
+
+test('Family companions are independent on save, closed-event edits and owner corrections', () => {
+  const t = createTracker()
+  const data = friday()
+  data.answers[2] = answer('party', 2, 'Separate Guest')
+  const receipt = save(t, data)
+  assert.equal(receipt.saved, true)
+  assert.equal(receipt.partyUnchanged, undefined)
+  assert.doesNotMatch(JSON.stringify(receipt), /Lee Thomas|Separate Guest|Sam Rivera|example\.com/)
+  assert.deepEqual(totals(t), [3, 2, 2])
+  const [row] = records(t)
+  assert.deepEqual([row[10], row[20]], ['Lee Thomas', 'Separate Guest'])
+  assert.deepEqual(clone(select(t, 2).record.answers), data.answers)
+  t.data.Events[3][10] = '2030-01-19 18:00'
+  const change = { ...edit(data), answers: [answer('dinner', 1), answer('ceremony', 2)] }
+  assert.ok(save(t, change).saved)
+  assert.deepEqual([row[10], row[20]], ['', 'Separate Guest'])
+  const { record, epoch } = select(t, 2)
+  const requestId = randomUUID()
+  assert.ok(correct(t, { ...record, requestId,
+    answers: [answer('ceremony', 0), answer('dinner', 2, 'Edited Dinner'), answer('party', 2, 'Edited Party')] }).ok)
+  assert.deepEqual([row[10], row[20]], ['Edited Dinner', 'Edited Party'])
+  const verify = { action: 'correct', id: record.id, revision: record.revision, requestId, epoch }
+  assert.ok(t.context.hostStatus(verify).ok)
+  row[20] = 'Manual change'
+  assert.equal(t.context.hostStatus(verify).ok, false)
+})
+
+test('a Family party Yes or No owns Saturday even after cutoff, with no disclosure or second save', () => {
+  for (const count of [0, 1]) {
+    const t = createTracker()
+    t.data.Events[3][15] = count
+    const family = friday()
+    family.answers[2] = answer('party', count)
+    assert.ok(save(t, family).saved)
+    const previous = clone(t.data.RSVPs)
+    const duplicate = { ...saturday(), email: family.email.trim().toLowerCase() }
+    const rejected = { ok: false, error: 'contact' }
+    assert.deepEqual(save(t, duplicate), rejected)
+    t.data.Events[3][10] = '2030-01-19 18:00'
+    assert.deepEqual(save(t, duplicate), rejected)
+    assert.deepEqual(t.data.RSVPs, previous)
+    assert.equal(lookup(t, 'Saturday').partyUnchanged, undefined)
+    t.data.Events[3][10] = ''
+    t.data.Events[3][15] = 2
+    t.data.Events[1][19] = 'Live'
+    assert.ok(save(t, { ...duplicate, mode: 'Live' }).saved)
+    assert.deepEqual(totals(t, 'Live'), [0, 0, 2])
+    assert.deepEqual(totals(t, 'Test'), [3, 2, count])
+  }
+})
+
+test('a party-only Yes or No survives full or closed Family saves, retries, Friday edits and corrections', () => {
+  for (const count of [0, 2]) {
+    const t = createTracker()
+    const party = saturday()
+    if (!count) party.answers[0] = answer('party', 0)
+    assert.ok(save(t, party).saved)
+    const original = clone(records(t)[0])
+    t.data.Events[3][15] = count
+    const family = { ...friday(), email: party.email.trim().toLowerCase() }
+    family.answers[2] = answer('party', 2, 'Never saved')
+    if (count) t.data.Events[3][10] = '2030-01-19 18:00'
+    t.state.onFlush = () => { throw new Error('lost acknowledgment') }
+    assert.deepEqual(save(t, family), { ok: false, error: 'uncertain' })
+    t.state.onFlush = undefined
+    const receipt = save(t, family)
+    assert.deepEqual(receipt, { ...lookup(t), saved: true, requestId: family.requestId, revision: 1, partyUnchanged: true })
+    assert.equal(lookup(t).partyUnchanged, undefined)
+    assert.equal(lookup(t, 'Saturday').partyUnchanged, undefined)
+    assert.deepEqual(save(t, family), receipt)
+    assert.equal(save(t, { ...family, answers: family.answers.slice(0, 2) }).error, 'stale')
+    assert.equal(t.state.writes.length, 2)
+    const change = { ...edit(family), answers: [answer('ceremony', 1), answer('dinner', 0)] }
+    assert.ok(save(t, change).partyUnchanged)
+    assert.equal(save(t, { ...edit(change), editKey: party.editKey }).error, 'contact')
+    const { record } = select(t, 3)
+    assert.deepEqual(clone(record.answers), change.answers)
+    assert.equal(correct(t, { ...record, answers: family.answers }).ok, false)
+    assert.ok(correct(t, { ...record, name: 'Corrected guest' }).ok)
+    assert.deepEqual(records(t)[0], original)
+    assert.deepEqual(records(t)[1].slice(8, 10), ['Not applicable', 0])
+    assert.equal(records(t)[1][20], '')
+    assert.deepEqual(totals(t), [1, 0, count])
+    assert.ok(!JSON.stringify(t.data.RSVPs).includes('Never saved'))
+  }
+})
+
+test('Saturday shares capacity across both groups, and corrections cannot combine two party answers', () => {
+  const t = createTracker()
+  t.data.Events[3][15] = 2
+  const family = friday()
+  family.answers[2] = answer('party', 1)
+  assert.ok(save(t, family).saved)
+  const party = { ...saturday(), email: 'separate@example.com' }
+  assert.deepEqual(save(t, party), { ok: false, error: 'capacity', eventId: 'party', remaining: 1 })
+  party.answers = [answer('party', 1)]
+  assert.ok(save(t, party).saved)
+  assert.equal(lookup(t).events[2].remaining, 0)
+  assert.equal(lookup(t, 'Saturday').events[0].remaining, 0)
+  const more = edit(family)
+  more.answers = [answer('ceremony', 1), answer('dinner', 0), answer('party', 2, 'New Guest')]
+  assert.deepEqual(save(t, more), { ok: false, error: 'capacity', eventId: 'party', remaining: 1 })
+  assert.equal(correct(t, { ...select(t, 2).record, email: party.email }).ok, false)
+  assert.equal(correct(t, { ...select(t, 3).record, email: family.email }).ok, false)
+  assert.deepEqual(totals(t), [3, 2, 2])
+  assert.equal(t.state.writes.length, 2)
+})
+
+test('a closed or unoffered party never claims Saturday and a skipped party alone cannot create an empty response', () => {
+  const t = createTracker()
+  const family = friday()
+  family.answers.pop()
+  t.data.Events[3][10] = '2030-01-19 18:00'
+  assert.ok(save(t, family).saved)
+  assert.equal(records(t)[0][8], 'Closed')
+  t.data.Events[3][10] = ''
+  assert.ok(save(t, saturday()).saved)
+  assert.ok(save(t, edit(family)).partyUnchanged)
+  assert.deepEqual(records(t)[0].slice(8, 10), ['Not applicable', 0])
+  t.data.Events[1][10] = t.data.Events[2][10] = '2030-01-19 18:00'
+  const party = { ...saturday(), email: 'separate@example.com' }
+  assert.ok(save(t, party).saved)
+  assert.deepEqual(save(t, { ...friday(), email: party.email, answers: [answer('party', 0)] }),
+    { ok: false, error: 'contact' })
+  assert.equal(records(t).length, 3)
+})
+
+test('the host can still correct Friday after a closed party reopens and gets a separate answer', () => {
+  const t = createTracker()
+  const family = friday()
+  family.answers.pop()
+  t.data.Events[3][10] = '2030-01-19 18:00'
+  assert.ok(save(t, family).saved)
+  t.data.Events[3][10] = ''
+  assert.ok(save(t, saturday()).saved)
+  const { record } = select(t, 2)
+  assert.equal(record.answers[2].status, 'Closed')
+  assert.equal(correct(t, { ...record, answers: friday().answers }).ok, false)
+  assert.ok(correct(t, { ...record, name: 'New name' }).ok)
+  assert.deepEqual(clone(select(t, 2).record.answers), family.answers)
+  assert.deepEqual(totals(t), [3, 2, 2])
 })
 
 test('untrusted payloads cannot bypass server validation or partially save Friday', () => {
   const t = createTracker()
   const data = friday(), other = saturday()
-  const [c, d] = data.answers
+  const [c, d, p] = data.answers
   const shortDinner = answer('dinner', 1)
   const invalid = [
     { editKey: '' }, { requestId: '' }, { revision: -1 }, { note: 'x'.repeat(501) }, { name: ' ' },
     { email: 'no-domain' }, { email: 'a'.repeat(251) + '@b.co' }, { name: 'x'.repeat(121) },
     { note: '\0' }, { role: 'admin' }, { id: 'forced' }, { answers: [] }, { answers: [c] },
-    { answers: [c, c] }, { answers: [d, other.answers[0]] }, { answers: [c, { ...d, other: true }] },
-    { answers: [c, { ...shortDinner, status: 'Closed', count: 0 }] },
-    { answers: [c, { ...shortDinner, status: 'No' }] }, { answers: [c, answer('dinner', 3)] },
-    { answers: [c, answer('dinner', 2)] }, { answers: [c, answer('dinner', 2, '  ')] },
-    { answers: [c, answer('dinner', 2, 'x'.repeat(121))] }, { answers: [c, answer('dinner', 1, 'Hidden')] },
-    { answers: [c, answer('dinner', 0, 'Hidden')] }, { answers: [{ ...c, companion: 'Hidden' }, d] },
-    ...[0, '1', -1, 1.5, null, true, Number.MAX_SAFE_INTEGER + 1].map(count => ({ answers: [{ ...c, count }, d] })),
+    { answers: [c, d] }, { answers: [c, c, p] }, { answers: [d, other.answers[0]] }, { answers: [c, { ...d, other: true }, p] },
+    { answers: [c, { ...shortDinner, status: 'Closed', count: 0 }, p] },
+    { answers: [c, { ...shortDinner, status: 'No' }, p] }, { answers: [c, answer('dinner', 3), p] },
+    { answers: [c, answer('dinner', 2), p] }, { answers: [c, answer('dinner', 2, '  '), p] },
+    { answers: [c, answer('dinner', 2, 'x'.repeat(121)), p] }, { answers: [c, answer('dinner', 1, 'Hidden'), p] },
+    { answers: [c, answer('dinner', 0, 'Hidden'), p] }, { answers: [{ ...c, companion: 'Hidden' }, d, p] },
+    { answers: [c, d, answer('party', 2)] }, { answers: [c, d, answer('party', 3)] },
+    { answers: [c, d, answer('party', 1, 'Hidden')] }, { answers: [c, d, p, p] },
+    ...[0, '1', -1, 1.5, null, true, Number.MAX_SAFE_INTEGER + 1].map(count => ({ answers: [{ ...c, count }, d, p] })),
   ]
   for (const change of invalid) assert.equal(save(t, { ...data, ...change }).error, 'validation', JSON.stringify(change))
   assert.equal(save(t, other, t.codes.Friday).error, 'validation')
@@ -392,7 +680,7 @@ test('untrusted payloads cannot bypass server validation or partially save Frida
   assert.equal(save(t, data).error, 'validation')
   assert.equal(t.state.writes.length, 0)
   t.data.Events[1][16] = ''
-  assert.ok(save(t, { ...data, answers: [answer('ceremony', 150), shortDinner] }).ok)
+  assert.ok(save(t, { ...data, answers: [answer('ceremony', 150), shortDinner, p] }).ok)
 })
 
 test('email and group alone never authorize edits, changed payload retries fail, stale revisions cannot overwrite', () => {
@@ -429,11 +717,11 @@ test('one lock covers last-seat claims, total capacity is independent, edits cre
   const result = save(t, data)
   t.state.onFlush = undefined
   assert.deepEqual(concurrent, { ok: false, error: 'busy' })
-  assert.deepEqual(result.events.map(e => e.remaining), [6, 2])
-  assert.deepEqual(lookup(t).events.map(e => e.remaining), [3, 0])
+  assert.deepEqual(result.events.map(e => e.remaining), [6, 2, undefined])
+  assert.deepEqual(lookup(t).events.map(e => e.remaining), [3, 0, undefined])
   assert.deepEqual(save(t, competitor), { ok: false, error: 'capacity', eventId: 'dinner', remaining: 0 })
   assert.equal(records(t).length, 1)
-  const reduce = { ...edit(data), answers: [answer('ceremony', 3), answer('dinner', 1)] }
+  const reduce = { ...edit(data), answers: [answer('ceremony', 3), answer('dinner', 1), answer('party', 0)] }
   assert.ok(save(t, reduce).ok)
   assert.deepEqual(save(t, competitor), { ok: false, error: 'capacity', eventId: 'dinner', remaining: 1 })
   assert.ok(save(t, { ...competitor, answers: reduce.answers }).ok)
@@ -451,6 +739,7 @@ test('uncertain write can be acknowledged with identical retry after cutoff with
   t.state.onFlush = undefined
   t.data.Events[1][10] = '2030-01-19 18:00'
   t.data.Events[2][10] = '2030-01-19 18:00'
+  t.data.Events[3][10] = '2030-01-19 18:00'
   const retry = save(t, data)
   assert.equal(retry.requestId, data.requestId)
   assert.equal(retry.revision, 1)
@@ -469,10 +758,10 @@ test('Pacific cutoff is inclusive and a closed event cannot be changed by editin
   assert.ok(save(t, first).ok)
   t.state.now += 60000
   const events = lookup(t).events
-  assert.deepEqual(events.map(e => e.closed), [true, false])
+  assert.deepEqual(events.map(e => e.closed), [true, false, false])
   assert.match(events[0].cutoff, /PT$/)
   assert.deepEqual(save(t, edit(first)), { ok: false, error: 'closed', eventId: 'ceremony' })
-  const onlyDinner = [answer('dinner', 0)]
+  const onlyDinner = [answer('dinner', 0), answer('party', 0)]
   assert.ok(save(t, { ...edit(first), answers: onlyDinner }).ok)
   assert.deepEqual(records(t)[0].slice(4, 8), ['Yes', 3, 'No', 0])
   assert.ok(save(t, { ...friday(), email: 'different@example.com', answers: onlyDinner }).ok)
@@ -491,7 +780,7 @@ test('a closed dinner keeps the original companion when only the ceremony is edi
   change.answers = [answer('ceremony', 0), answer('dinner', 0)]
   assert.deepEqual(save(t, change), { ok: false, error: 'closed', eventId: 'dinner' })
   assert.deepEqual(totals(t), [3, 2, 0])
-  assert.ok(save(t, { ...change, answers: [answer('ceremony', 0)] }).ok)
+  assert.ok(save(t, { ...change, answers: [answer('ceremony', 0), answer('party', 0)] }).ok)
   assert.deepEqual(totals(t), [0, 2, 0])
   assert.equal(records(t)[0][10], first.answers[1].companion)
 })
@@ -499,11 +788,11 @@ test('a closed dinner keeps the original companion when only the ceremony is edi
 test('free text stays literal and safe on resave', () => {
   const t = createTracker()
   const data = { ...friday(), name: '=1+1', email: '+tag@example.org', note: ' \t@formula\nnext line',
-    answers: [answer('ceremony', 0), answer('dinner', 2, "'Quoted")] }
+    answers: [answer('ceremony', 0), answer('dinner', 2, "'Quoted"), answer('party', 2, '=1+1')] }
   assert.ok(save(t, data).ok)
   assert.ok(save(t, edit(data)).ok)
   for (const write of t.state.writes) {
-    for (const i of [2, 3, 10, 11]) assert.equal(write.values[0][i], "'" + records(t)[0][i])
+    for (const i of [2, 3, 10, 11, 20]) assert.equal(write.values[0][i], "'" + records(t)[0][i])
   }
   assert.equal(records(t)[0][11], data.note)
 })
@@ -522,7 +811,7 @@ test('wrong mode, malformed sheet, duplicate IDs and concurrent manual sorts fai
   t.data.Events[1][19] = 'Test'
   const first = friday()
   assert.ok(save(t, first).ok)
-  assert.ok(save(t, saturday()).ok)
+  assert.ok(save(t, { ...saturday(), email: 'other@example.org' }).ok)
   t.state.onRead = (sheet, row) => {
     if (sheet === 'RSVPs' && row === 2) t.data.RSVPs.push(t.data.RSVPs.splice(1, 1)[0])
   }
@@ -534,7 +823,7 @@ test('owner corrections follow stable IDs, keep the original mode, check limits 
   const t = createTracker()
   t.data.Events[2][15] = 3
   const first = friday(), second = { ...friday(), email: 'other@example.org',
-    answers: [answer('ceremony', 0), answer('dinner', 1)] }
+    answers: [answer('ceremony', 0), answer('dinner', 1), answer('party', 0)] }
   assert.ok(save(t, first).ok)
   assert.ok(save(t, second).ok)
   const selection = select(t, 2)
@@ -543,13 +832,13 @@ test('owner corrections follow stable IDs, keep the original mode, check limits 
   const record = selection.record
   assert.equal(correct(t, { ...record, confirmed: false }).ok, false)
   assert.equal(correct(t, { ...record, email: second.email }).ok, false)
-  assert.equal(correct(t, { ...record, answers: [answer('ceremony', 1), answer('dinner', 3)] }).ok, false)
+  assert.equal(correct(t, { ...record, answers: [answer('ceremony', 1), answer('dinner', 3), answer('party', 0)] }).ok, false)
   t.data.Events[1][19] = 'Live'
   assert.ok(save(t, { ...friday(), mode: 'Live' }).ok)
   t.data.Events[1][10] = '2030-01-01 12:00'
   t.data.RSVPs.push(t.data.RSVPs.splice(1, 1)[0])
   assert.ok(correct(t, { ...record, name: 'Corrected Name', note: 'Corrected note',
-    answers: [answer('ceremony', 7), answer('dinner', 2, 'Edited Companion')] }).ok)
+    answers: [answer('ceremony', 7), answer('dinner', 2, 'Edited Companion'), answer('party', 0)] }).ok)
   assert.deepEqual(totals(t), [7, 3, 0])
   assert.deepEqual(totals(t, 'Live'), [3, 2, 0])
   assert.equal(correct(t, record).ok, false)

@@ -8,7 +8,9 @@ const sample = {
   ok: true, group: 'Saturday', mode: 'Test', revision: 0,
   events: [
     { id: 'party', title: 'Sample celebration', date: '2031-10-23', address: 'Example address ' + 'A'.repeat(105), venue: 'Sample venue',
-      directions: 'Sample directions', parking: 'Sample parking', access: 'Example access', closed: false },
+      directions: 'Sample directions', parking: 'Sample parking', access: 'Example access', closed: false,
+      arrival: 'Meet at the welcome desk.\nAsk for the group.', details: 'Example event details.',
+      galleryUrl: 'https://example.com/venue', infoUrl: 'https://example.com/information' },
   ],
 }
 
@@ -199,6 +201,20 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await expect(yes).toBeChecked()
       await checkFit(page)
       if (width === 1440 || width === 390) await checkAxe(page)
+      const details = button(page, 'View details for Sample celebration')
+      if (isMobile) await details.tap()
+      else await details.press('Enter')
+      const guide = page.getByRole('dialog', { name: 'Sample celebration' })
+      await expect(guide).toBeVisible()
+      await expect(guide).toContainText('Sample parking')
+      await expect(guide.getByRole('link', { name: 'View venue photos' })).toHaveAttribute('href', sample.events[0].galleryUrl)
+      await checkFit(page)
+      expect(await guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      if (width === 1440 || width === 390) await checkAxe(page)
+      await button(page, 'Close details').click()
+      await expect(guide).toBeHidden()
+      await expect(details).toBeFocused()
+      await expect(yes).toBeChecked()
       expect(errors).toEqual([])
     })
   })

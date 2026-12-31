@@ -344,8 +344,10 @@
       }
       if (rejection(result) && result.error === 'stale') return restore(result.message);
       verify.hidden = false;
-      announce((rejection(result) ? result.message + ' ' : '') +
-        'Save status is still unknown. Check again before making another change.');
+      const hint = pending.action === 'codes'
+        ? 'Keep a private copy, then open Graduation → Manage invitation codes. Check the last save before replacing a code.'
+        : 'Check again before making another change.';
+      announce((rejection(result) ? result.message + ' ' : '') + 'Save status is still unknown. ' + hint);
     }
     verify.addEventListener('click', () => {
       if (pending && !verify.hidden) checkSave();
@@ -387,7 +389,7 @@
       byId('ticket').remove();
       byId('print').remove();
       const codes = host.mode === 'codes';
-      byId('title').textContent = codes ? 'Manage invitation codes' : 'Correct selected RSVP';
+      byId('title').textContent = codes ? 'Generate codes (web form)' : 'Correct selected RSVP';
       byId('save').textContent = codes ? 'Save invitation codes' : 'Save correction';
       byId('confirm-label').textContent = codes
         ? 'I saved the new codes privately and want to activate them.'

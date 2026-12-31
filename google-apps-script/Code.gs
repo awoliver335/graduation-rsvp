@@ -3,6 +3,7 @@
 const HOME_ = 'https://awoliver335.github.io/graduation-rsvp/';
 const PACIFIC_ = 'America/Los_Angeles';
 const EVENTS_ = 'Events';
+const GUIDES_ = 'Guides';
 const RESPONSES_ = 'RSVPs';
 const SUMMARY_ = 'Summary';
 const MODES_ = ['Test', 'Live'];
@@ -12,6 +13,21 @@ const TYPES_ = [
   { id: 'dinner', label: 'Dinner', group: 'Friday', column: 6 },
   { id: 'party', label: 'Party', group: 'Saturday', column: 8 }
 ];
+
+// Keep the established group IDs and the original event columns. Upgrading
+// expands the Friday invitation, without adding another copy of the party.
+function invited_(group, singleCompanion) {
+  return TYPES_.filter(t => t.group === group || (!singleCompanion && group === 'Friday' && t.id === 'party'));
+}
+
+function companionColumn_(type, singleCompanion) {
+  return type.id === 'party' && !singleCompanion ? 20 : 10;
+}
+
+const SINGLE_COMPANION_ = ['RSVP ID', 'Group', 'Full name', 'Email', 'Ceremony status', 'Ceremony count',
+  'Dinner status', 'Dinner count', 'Party status', 'Party count', 'Companion', 'Private note',
+  'First response (PT)', 'Last change (PT)', 'Revision', 'Edit digest',
+  'Last request', 'Request digest', 'Mode', 'Test marker'];
 // These signatures serve only to recognize and archive the original tracker.
 const LEGACY_ = {
   'Guest List': ['Household', 'Dinner Seats', 'Party Seats', 'Active', 'Household ID',
@@ -28,10 +44,8 @@ const LEGACY_ = {
 };
 const HEADERS_ = {
   Events: LEGACY_.Events.concat(['Total capacity', 'Ceremony limit', 'Arrival']),
-  RSVPs: ['RSVP ID', 'Group', 'Full name', 'Email', 'Ceremony status', 'Ceremony count',
-    'Dinner status', 'Dinner count', 'Party status', 'Party count', 'Companion', 'Private note',
-    'First response (PT)', 'Last change (PT)', 'Revision', 'Edit digest',
-    'Last request', 'Request digest', 'Mode', 'Test marker'],
+  RSVPs: SINGLE_COMPANION_.slice(0, 10).concat('Dinner companion', SINGLE_COMPANION_.slice(11), 'Party companion'),
+  Guides: ['Event ID', 'Guest details', 'More information URL', 'Venue photo URL', 'Photo credit', 'Photo gallery URL'],
   Summary: ['Mode', 'Event', 'People attending', 'Yes replies', 'Declined', 'Seats left', 'Latest update (PT)']
 };
 const CONTACTS_ = ['Mode', 'Distinct contacts', 'Friday contacts', 'Saturday contacts'];
@@ -41,11 +55,62 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Graduation')
     .addItem('Set up shared RSVPs', 'setup_')
     .addItem('Manage invitation codes', 'codes_')
+    .addItem('Generate codes (web form)', 'codeDialog_')
     .addItem('Print site QR', 'print_')
     .addSeparator()
     .addItem('Correct selected RSVP', 'correct_')
     .addItem('Clear test replies', 'clearTests_')
     .addToUi();
+}
+
+// Existing tabs may still call either of these menu handlers.
+function codes_() {
+  nativeCodes_();
+}
+
+// Native prompts work even when the HTML dialog cannot call google.script.run.
+// Never hold a lock across a prompt. Recheck ownership and revision at commit.
+function nativeCodes_() {
+  command_(({ book, settings }, ui) => {
+    const pair = codePair_(settings);
+    const epoch = epoch_(settings);
+    const changes = {};
+    const days = [];
+    for (let i = 0; i < GROUPS_.length; i++) {
+      const day = GROUPS_[i];
+      const key = day.toLowerCase();
+      const configured = !!pair[key + 'Hash'];
+      const current = configured ? 'Already set. Leave blank to keep it.' : 'A new code is required.';
+      const prompt = ui.prompt(day + ' invitation code', current +
+        ' Use 6-32 letters or digits. Your typing is visible. Keep a private copy.' +
+        ' Both prompts and confirmation share a six-minute time limit.' +
+        (pair.changedAt ? ' Last save was revision ' + pair.revision + ' on ' + pair.changedAt + '.' : ''),
+        ui.ButtonSet.OK_CANCEL);
+      if (prompt.getSelectedButton() !== ui.Button.OK) return;
+      const value = prompt.getResponseText();
+      if (!(configured && value === '') && !normalize_(value)) {
+        return 'Use 6-32 letters or digits for ' + day + '. Avoid day names. No changes saved.';
+      }
+      changes[key] = value;
+      if (value) days.push(day);
+    }
+    if (!days.length) return 'No changes saved.';
+    const confirm = 'Activate the new ' + days.join(' and ') + (days.length === 1 ? ' code?' : ' codes?') +
+      ' Choose Yes only if you have a private copy. Replaced codes will stop working. Existing RSVPs stay the same.';
+    if (ui.alert('Activate invitation codes?', confirm, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+
+    const request = { action: 'codes', requestId: Utilities.getUuid(), revision: pair.revision, epoch };
+    let result = hostUpdate({ ...request, ...changes, confirmed: true });
+    if (!result || result.error === 'uncertain') {
+      result = hostStatus(request);
+      if (!result || (!result.ok && result.error !== 'uncommitted')) {
+        return 'Save not confirmed. Check the latest revision in Manage invitation codes before retrying.';
+      }
+    }
+    if (!result.ok) return result.message;
+    // A blocking success alert can time out even after a verified commit.
+    book.toast(result.message, 'Graduation', 30);
+  });
 }
 
 // Only messages authored here may cross the dialog boundary. Google exceptions
@@ -123,14 +188,19 @@ function matches_(expected, found) {
 
 function table_(book, name) {
   const sheet = book.getSheetByName(name);
-  const headers = HEADERS_[name];
-  check_(sheet && sheet.getMaxColumns() >= headers.length, 'Check the ' + name + ' tab.');
-  const values = sheet.getRange(1, 1, Math.max(sheet.getLastRow(), 1), headers.length).getValues();
-  check_(matches_(headers, values.shift()), 'Check headers in ' + name + '.');
+  check_(sheet, 'Check the ' + name + ' tab.');
+  const width = Math.min(sheet.getMaxColumns(), HEADERS_[name].length);
+  const values = sheet.getRange(1, 1, Math.max(sheet.getLastRow(), 1), width).getValues();
+  const header = values.shift();
+  // Keep serving the old two-event invitation until the owner runs setup.
+  const singleCompanion = name === RESPONSES_ && matches_(SINGLE_COMPANION_, header);
+  if (singleCompanion) values.forEach(v => { v.length = SINGLE_COMPANION_.length; });
+  else check_(matches_(HEADERS_[name], header), 'Check headers in ' + name + '.');
   if (name === EVENTS_ && values.length) {
     // Time-only values otherwise become dates in 1899 with historical offsets.
     const times = sheet.getRange(2, 4, values.length, 2).getDisplayValues();
-    values.forEach((v, i) => { v[3] = times[i][0]; v[4] = times[i][1]; });
+    const arrival = sheet.getRange(2, 18, values.length, 1).getDisplayValues();
+    values.forEach((v, i) => { v[3] = times[i][0]; v[4] = times[i][1]; v[17] = arrival[i][0]; });
   }
   const rows = values.map((v, i) => ({ v, row: i + 2 })).filter(({ v }) => v.some(x => x !== '' && x !== false));
   const byId = new Map();
@@ -139,7 +209,7 @@ function table_(book, name) {
     check_(id && !byId.has(id), 'Missing or duplicate ID in ' + name + ', row ' + entry.row + '.');
     byId.set(id, entry);
   });
-  return { sheet, rows, byId };
+  return { sheet, rows, byId, singleCompanion };
 }
 
 function space_(sheet, endRow, endColumn) {
@@ -159,7 +229,7 @@ function plan_(book, settings) {
       plan.fresh.push(name);
       continue;
     }
-    const width = Math.min(sheet.getMaxColumns(), Math.max(HEADERS_[name].length, LEGACY_[name].length, 20));
+    const width = Math.min(sheet.getMaxColumns(), Math.max(HEADERS_[name].length, 20));
     const header = sheet.getRange(1, 1, 1, width).getValues()[0];
     if (matches_(HEADERS_[name], header)) {
       if (name === EVENTS_) {
@@ -168,8 +238,11 @@ function plan_(book, settings) {
         plan.mode = sheet.getRange(2, 20).getValue();
       }
       if (name === SUMMARY_) check_(matches_(CONTACTS_, header.slice(8)), 'Review Summary I1:L1.');
+    } else if (name === RESPONSES_ && matches_(SINGLE_COMPANION_, header)) {
+      plan.splitCompanions = true;
+      plan.resumeSplit = settings.sharedReady === 'no' && header[20] === HEADERS_.RSVPs[20];
     } else {
-      check_(settings.sharedReady !== 'yes' && matches_(LEGACY_[name], header) &&
+      check_(settings.sharedReady !== 'yes' && LEGACY_[name] && matches_(LEGACY_[name], header) &&
         !(name === EVENTS_ && header[19] === 'Mode'),
         'Header conflict in ' + name + '. Restore its headers or move unrelated data before setup.');
       plan.legacy.push(name);
@@ -178,6 +251,11 @@ function plan_(book, settings) {
         plan.replies = old.filter(v => !(String(v[0]).startsWith('test-') && String(v[17]).startsWith('TEST')) &&
           (['Yes', 'No'].includes(v[2]) || ['Yes', 'No'].includes(v[5]) || v[8] || v[9] || v[10])).length;
       }
+    }
+    if (name === GUIDES_) {
+      const guides = table_(book, GUIDES_);
+      check_(guides.rows.every(({ v }) => TYPES_.some(t => t.id === v[0])), 'Check event IDs in Guides.');
+      plan.guidesComplete = guides.rows.length === TYPES_.length;
     }
     if (name === EVENTS_ && sheet.getLastRow() > 1) {
       const width = plan.legacy.includes(name) ? LEGACY_.Events.length : HEADERS_.Events.length;
@@ -198,7 +276,7 @@ function plan_(book, settings) {
   check_(settings.sharedKey || plan.fresh.includes(RESPONSES_) || plan.legacy.includes(RESPONSES_),
     'Missing original shared key. Restore Script Properties before proceeding.');
   plan.current = settings.sharedReady === 'yes' && settings.trackerId === book.getId() &&
-    !plan.fresh.length && !plan.legacy.length && plan.eventsComplete;
+    !plan.fresh.length && !plan.legacy.length && !plan.splitCompanions && plan.eventsComplete && plan.guidesComplete;
   return plan;
 }
 
@@ -213,7 +291,8 @@ function setup_() {
     }
     const preview = [
       zones,
-      'Set up Events, RSVPs and Summary. Existing shared responses and event settings will be preserved.',
+      'Set up Events, Guides, RSVPs and Summary. Existing shared responses and event settings will be preserved.',
+      plan.splitCompanions ? 'Back up RSVPs and separate dinner and party companions. Friday invitations will include all three events. Review Events column R for guest arrival instructions.' : '',
       plan.fresh.length ? 'Initialize ' + plan.fresh.join(', ') + '.' : '',
       plan.legacy.length ? 'Keep dated backups of ' + plan.legacy.join(', ') +
         '. The old Guest List stays archived. No old replies will be imported.' : '',
@@ -245,6 +324,24 @@ function backupName_(book, name) {
   let candidate = base, n = 1;
   while (book.getSheetByName(candidate)) candidate = base + ' (' + (++n) + ')';
   return candidate;
+}
+
+function splitCompanions_(book, sheet, resume) {
+  if (!resume) {
+    sheet.copyTo(book).setName(backupName_(book, RESPONSES_));
+    const filter = sheet.getFilter();
+    if (filter) filter.remove();
+    sheet.insertColumnsAfter(20, 1); // Preserve any unrelated columns after the original table.
+    sheet.getRange(1, 21).setValues([[HEADERS_.RSVPs[20]]]);
+  }
+  // Keep the original K header until all names have moved. On an interrupted
+  // upgrade, resuming skips already cleared cells without erasing their copies.
+  for (const { v, row } of table_(book, RESPONSES_).rows) {
+    if (v[1] !== 'Saturday' || v[10] === '') continue;
+    sheet.getRange(row, 21).setNumberFormat('@').setValues([[literal_(v[10])]]);
+    sheet.getRange(row, 11).clearContent();
+  }
+  sheet.getRange(1, 11).setValues([[HEADERS_.RSVPs[10]]]);
 }
 
 function install_({ book, settings, props }, plan, acknowledged) {
@@ -279,7 +376,8 @@ function install_({ book, settings, props }, plan, acknowledged) {
       if (filter) filter.remove();
       sheet.insertColumnsAfter(15, 5); // Keep unrelated existing columns intact.
     }
-    space_(sheet, 9, 20);
+    if (name === RESPONSES_ && plan.splitCompanions) splitCompanions_(book, sheet, plan.resumeSplit);
+    space_(sheet, 9, Math.max(20, HEADERS_[name].length));
     if (fresh) sheet.getRange(1, 1, 1, HEADERS_[name].length).setValues([HEADERS_[name]]);
     if (upgrade) sheet.getRange(1, 16, 1, 3).setValues([HEADERS_.Events.slice(15)]);
     if (name === EVENTS_) {
@@ -295,6 +393,15 @@ function install_({ book, settings, props }, plan, acknowledged) {
         space_(sheet, target, 20);
         sheet.getRange(target, 1, 1, 2).setValues([[type.id, type.label]]);
         sheet.getRange(target, 13, 1, 3).setValues([[false, false, false]]);
+      }
+    }
+    if (name === GUIDES_) {
+      const existing = table_(book, name).byId;
+      for (const type of TYPES_) {
+        if (existing.has(type.id)) continue;
+        const row = sheet.getLastRow() + 1;
+        space_(sheet, row, HEADERS_.Guides.length);
+        sheet.getRange(row, 1).setValues([[type.id]]);
       }
     }
     if (name === SUMMARY_) {
@@ -330,6 +437,13 @@ function styleTable_(sheet, name) {
     header(20, 1, true);
     sheet.setColumnWidth(2, 230);
     sheet.setColumnWidth(7, 310);
+    sheet.setColumnWidth(18, 310);
+    // Older arrival cells may already hold a Sheets time. Keep the display
+    // format for those values so an upgrade does not turn them into decimals.
+    body(18, 1).setWrap(true);
+    const arrivals = sheet.getRange(2, 18, sheet.getLastRow() - 1, 1).getValues();
+    if (arrivals.every(([cell]) => typeof cell === 'string')) body(18, 1).setNumberFormat('@');
+    sheet.getRange(1, 18).setNote('Guest arrival instructions for this event. Visible once both time and location are confirmed.');
     sheet.setColumnWidth(20, 170);
     body(3, 1).setNumberFormat('yyyy-mm-dd');
     body(4, 2).setNumberFormat('hh:mm');
@@ -342,21 +456,29 @@ function styleTable_(sheet, name) {
     sheet.getRange(2, 20).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(MODES_, true)
       .setAllowInvalid(false).build()).setBackground('#ffcc00').setFontColor('#231d1b').setFontWeight('bold');
     sheet.getRange(1, 20).setNote('Test tags all new replies as tests. Live writes real replies.');
+  } else if (name === GUIDES_) {
+    if (!sheet.getFilter()) sheet.getRange(1, 1, rows, width).createFilter();
+    header(2, width - 1, true);
+    sheet.setColumnWidths(2, width - 1, 275);
+    body(2, width - 1).setNumberFormat('@').setWrap(true);
+    sheet.getRange(1, 2).setNote('Optional guest-facing fields. Confirm time and location in Events to show these details. Use full HTTPS links.');
   } else if (name === RESPONSES_) {
     if (!sheet.getFilter()) sheet.getRange(1, 1, rows, width).createFilter();
     sheet.setColumnWidth(4, 230);
     sheet.setColumnWidth(12, 275);
     body(3, 2).setNumberFormat('@');
     body(11, 2).setNumberFormat('@').setWrap(true);
+    body(21, 1).setNumberFormat('@').setWrap(true);
     body(13, 2).setNumberFormat('yyyy-mm-dd hh:mm:ss');
     sheet.hideColumns(15, 6);
+    sheet.showColumns(21, 1);
     const rules = sheet.getConditionalFormatRules().filter(rule => {
       const condition = rule.getBooleanCondition();
       return !condition || !condition.getCriteriaValues().some(v => String(v).includes('AO:shared'));
     });
     rules.push(SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied('=AND($S2="Test",N("AO:shared")=0)')
-      .setBackground('#fff0bb').setFontColor('#231d1b').setRanges([body(1, 14)]).build());
+      .setBackground('#fff0bb').setFontColor('#231d1b').setRanges([body(1, 14), body(21, 1)]).build());
     sheet.setConditionalFormatRules(rules);
   } else {
     header(9, 4, false);
@@ -550,7 +672,17 @@ function whole_(number) {
   return Number.isSafeInteger(number) && number >= 0;
 }
 
-function event_(v, type, zone, now) {
+// Optional guide data is keyed by event ID. Never send entire rows or use
+// unrelated tabs as guest-facing content when headers are missing or changed.
+function guides_(book) {
+  if (book.getSheetByName(GUIDES_)) {
+    try { return table_(book, GUIDES_).byId; }
+    catch (err) { if (!(err instanceof TrackerError_)) throw err; }
+  }
+  return new Map();
+}
+
+function event_(v, type, zone, now, guide) {
   const item = { id: type.id, title: String(v[1]).trim(), closed: false };
   const date = wallClock_(v[2], zone, 'yyyy-MM-dd');
   const start = wallClock_(v[3], zone, 'HH:mm');
@@ -561,13 +693,26 @@ function event_(v, type, zone, now) {
   if (v[13] === true) {
     item.start = start;
     if (end) item.end = end;
-    if (type.id === 'ceremony' && v[17]) item.arrival = String(v[17]).trim();
   }
   if (v[14] === true) {
     ['venue', 'address', 'directions', 'parking', 'access'].forEach((key, i) => {
       const text = String(v[5 + i]).trim();
       if (text) item[key] = text;
     });
+  }
+  if (v[13] === true && v[14] === true) {
+    const arrival = String(v[17] || '').trim();
+    if (arrival) item.arrival = arrival;
+    if (guide) {
+      ['details', 'infoUrl', 'photoUrl', 'photoCredit', 'galleryUrl'].forEach((key, i) => {
+        const cell = guide.v[i + 1];
+        const text = typeof cell === 'string' ? cell.trim() : '';
+        if (!text) return;
+        if (key.endsWith('Url') &&
+            !/^https:\/\/(?:[a-z0-9-]+\.)+[a-z0-9-]+(?::\d{1,5})?(?:[/?#][^\s\\\u0000-\u001f]*)?$/i.test(text)) return;
+        item[key] = text;
+      });
+    }
   }
   if (v[10] !== '') {
     const pattern = 'yyyy-MM-dd HH:mm';
@@ -592,8 +737,10 @@ function snapshot_(book, settings) {
   const mode = source.sheet.getRange(2, 20).getValue();
   check_(MODES_.includes(mode), 'In Events T2, choose Test or Live.');
   const responses = table_(book, RESPONSES_);
+  const guides = responses.singleCompanion ? new Map() : guides_(book);
   const key = settings.sharedKey;
   const contacts = new Set();
+  const partyContacts = new Set();
   for (const { v } of responses.rows) {
     const identity = [v[18], v[1], v[3]].join('|');
     check_(GROUPS_.includes(v[1]) && MODES_.includes(v[18]) && typeof v[3] === 'string' &&
@@ -602,10 +749,18 @@ function snapshot_(book, settings) {
     contacts.add(identity);
     check_(v[18] === 'Test' ? equal_(v[19], digest_(key, 'test', v[0])) : !v[19],
       'Review the test markers in RSVPs.');
-    TYPES_.forEach(({ column, group }) => {
+    if (['Yes', 'No'].includes(v[8])) {
+      const partyIdentity = v[18] + '|' + v[3];
+      check_(!partyContacts.has(partyIdentity), 'Review duplicate party replies.');
+      partyContacts.add(partyIdentity);
+    }
+    TYPES_.forEach(({ column, group, id }) => {
       const status = v[column], count = v[column + 1];
+      // Earlier Friday records and Friday-only saves have no party response.
+      const optionalParty = !responses.singleCompanion && v[1] === 'Friday' && id === 'party';
       check_(whole_(count) && (status === 'Yes' ? count > 0 : count === 0) &&
-        (group === v[1] ? ['Yes', 'No', 'Closed'].includes(status) : status === 'Not applicable'),
+        (status === 'Not applicable' ? group !== v[1] :
+          (group === v[1] || optionalParty) && ['Yes', 'No', 'Closed'].includes(status)),
         'Review the RSVP answers and counts.');
     });
   }
@@ -615,13 +770,16 @@ function snapshot_(book, settings) {
   TYPES_.forEach(type => {
     const event = source.byId.get(type.id);
     check_(event, 'Restore all event rows.');
-    items[type.id] = event_(event.v, type, zone, now);
+    items[type.id] = event_(event.v, type, zone, now, guides.get(type.id));
+    // Until the upgrade preview is accepted, only ceremony arrival text was
+    // intended for guests. Do not publish other R cells on script update alone.
+    if (responses.singleCompanion && type.id !== 'ceremony') delete items[type.id].arrival;
   });
   return { source, responses, items, key, mode, now };
 }
 
 function eventsFor_(state, group, excludeId) {
-  return TYPES_.filter(t => t.group === group).map(type => {
+  return invited_(group, state.responses.singleCompanion).map(type => {
     const event = Object.assign({}, state.items[type.id]);
     if (event.remaining !== undefined) {
       const used = state.responses.rows.reduce((sum, { v }) =>
@@ -635,7 +793,7 @@ function eventsFor_(state, group, excludeId) {
 
 // No PII, status or stored answers are ever serialized to a guest. On success
 // the guest can show only the choices held in their own current form.
-function result_(state, group, row) {
+function result_(state, group, row, partyUnchanged) {
   const reply = {
     ok: true, group, mode: state.mode, revision: row ? row[14] : 0,
     events: eventsFor_(state, group, row && row[0])
@@ -643,6 +801,7 @@ function result_(state, group, row) {
   if (row) {
     reply.saved = true;
     reply.requestId = row[16];
+    if (partyUnchanged) reply.partyUnchanged = true;
   }
   return reply;
 }
@@ -656,7 +815,7 @@ function validContact_(data) {
   return validName_(data.name) && typeof data.email === 'string' && data.email.trim().length <= 254 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()) && !/[\u0000-\u001f\u007f]/.test(data.email) &&
     typeof data.note === 'string' && data.note.length <= 500 && !data.note.includes('\0') &&
-    Array.isArray(data.answers) && data.answers.length >= 1 && data.answers.length <= 2 &&
+    Array.isArray(data.answers) && data.answers.length >= 1 && data.answers.length <= 3 &&
     data.answers.every(a => fields_(a, ['id', 'status', 'count', 'companion']) &&
       typeof a.id === 'string' && whole_(a.count) && typeof a.companion === 'string' &&
       (a.status === 'Yes' ? a.count > 0 &&
@@ -686,8 +845,15 @@ function save_(state, data) {
     if (!equal_(row[15], digest)) return error_('contact');
     // A matching request is a read-only acknowledgment, even after a deadline.
     if (data.requestId === row[16]) {
-      return data.revision + 1 === row[14] && equal_(row[17], fingerprint)
-        ? result_(state, data.group, row) : error_('stale');
+      if (data.revision + 1 !== row[14]) return error_('stale');
+      if (equal_(row[17], fingerprint)) return result_(state, data.group, row);
+      // A pre-upgrade Friday reply can also say Not applicable. Only replay
+      // the skipped-party notice when the original save really skipped it.
+      if (data.group === 'Friday' && row[8] === 'Not applicable' &&
+          equal_(row[17], digest_(state.key, 'friday-only', fingerprint))) {
+        return result_(state, data.group, row, true);
+      }
+      return error_('stale');
     }
     if (data.revision !== row[14]) return error_('stale');
   } else if (data.revision !== 0) return error_('contact');
@@ -702,32 +868,57 @@ function literal_(value) {
 // Sign the corrected content and receipt together, excluding the two date
 // serials which Sheets may return as Date objects, and the proof cell itself.
 function correctionProof_(key, v) {
+  // Keep old correction receipts verifiable after K moves to U on Saturday
+  // rows and after Friday rows acquire an empty U.
+  if (v.length === 21 && v[1] === 'Saturday' && v[10] === '') {
+    v = v.slice(0, 10).concat(v[20], v.slice(11, 20));
+  } else if (v.length === 21 && v[1] === 'Friday' && v[8] === 'Not applicable' && v[20] === '') {
+    v = v.slice(0, 20);
+  }
   return digest_(key, 'correction', JSON.stringify(v.slice(0, 12).concat(v.slice(14, 17), v.slice(18))));
 }
 
 function write_(state, entry, data, id, digest, fingerprint, correcting) {
+  const single = state.responses.singleCompanion;
+  const other = !single && contact_(state, data.group === 'Friday' ? 'Saturday' : 'Friday',
+    data.email.trim().toLowerCase());
+  const partyTaken = other && ['Yes', 'No'].includes(other.v[8]);
+  // Ownership is determined under the same lock as capacity and writes. A
+  // decline counts too. Never transfer a response by correcting its email.
+  if (partyTaken && (data.group === 'Saturday' ||
+      (correcting && ['Yes', 'No'].includes(entry.v[8])))) return error_('contact');
+  const skipParty = partyTaken || (correcting && entry.v[8] === 'Not applicable');
   const events = eventsFor_(state, data.group, id);
   const seen = new Set();
   for (const a of data.answers) {
     const event = events.find(e => e.id === a.id);
     if (!event || seen.has(a.id)) return error_('validation');
     seen.add(a.id);
+    if (event.limit !== undefined && a.count > event.limit) return error_('validation');
+    if (skipParty && a.id === 'party') {
+      // A Friday row created during a party closure can predate a Saturday
+      // reply after reopening. Let the host correct its Friday fields only.
+      if (correcting && !(entry.v[8] === 'Closed' && a.status === 'Closed')) return error_('validation');
+      continue;
+    }
     if (!correcting && event.closed) return { ok: false, error: 'closed', eventId: event.id };
     if (a.status === 'Closed' && (!correcting || entry.v[TYPES_.find(t => t.id === a.id).column] !== 'Closed')) {
       return error_('validation');
     }
-    if (event.limit !== undefined && a.count > event.limit) return error_('validation');
     if (event.remaining !== undefined && a.count > event.remaining) {
       return { ok: false, error: 'capacity', eventId: a.id, remaining: event.remaining };
     }
   }
-  if (events.some(event => (correcting || !event.closed) && !seen.has(event.id))) return error_('validation');
+  if (events.some(event => !(skipParty && event.id === 'party') &&
+      (correcting || !event.closed) && !seen.has(event.id))) return error_('validation');
+  if (skipParty && !seen.has('ceremony') && !seen.has('dinner')) return error_('contact');
 
   const timestamp = pacificSerial_(state.now);
   const v = entry ? entry.v.slice() : [
     id, data.group, '', '', 'Not applicable', 0, 'Not applicable', 0, 'Not applicable', 0, '', '', timestamp,
     '', 0, '', '', '', state.mode, state.mode === 'Test' ? digest_(state.key, 'test', id) : ''
   ];
+  if (!entry && !single) v.push('');
   v[2] = data.name.trim();
   v[3] = data.email.trim().toLowerCase();
   v[11] = data.note;
@@ -735,8 +926,14 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
   v[14]++;
   v[15] = digest;
   v[16] = data.requestId;
-  v[17] = fingerprint;
-  for (const type of TYPES_.filter(t => t.group === data.group)) {
+  v[17] = skipParty && !correcting ? digest_(state.key, 'friday-only', fingerprint) : fingerprint;
+  for (const type of invited_(data.group, single)) {
+    if (type.id === 'party' && skipParty) {
+      v[8] = 'Not applicable';
+      v[9] = 0;
+      v[20] = '';
+      continue;
+    }
     const answer = data.answers.find(a => a.id === type.id);
     if (!answer) {
       if (!entry) v[type.column] = 'Closed';
@@ -744,7 +941,7 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
     }
     v[type.column] = answer.status;
     v[type.column + 1] = answer.count;
-    if (type.id !== 'ceremony') v[10] = answer.companion.trim();
+    if (type.id !== 'ceremony') v[companionColumn_(type, single)] = answer.companion.trim();
   }
   if (correcting) v[17] = correctionProof_(state.key, v);
 
@@ -764,7 +961,7 @@ function write_(state, entry, data, id, digest, fingerprint, correcting) {
     if (!v.every((cell, i) => i === 12 || i === 13 ? Boolean(saved[i]) : saved[i] === cell)) {
       return error_('uncertain');
     }
-    return correcting ? { ok: true } : result_(state, data.group, saved);
+    return correcting ? { ok: true } : result_(state, data.group, saved, skipParty);
   } catch (err) {
     if (correcting) return ownerFailure_(err, 'correction-write', true);
     return error_('uncertain');
@@ -781,13 +978,13 @@ function print_() {
   command_((_, ui) => dialog_(ui, { mode: 'print', baseUrl: HOME_ }, 'Print site QR'));
 }
 
-function codes_() {
+function codeDialog_() {
   command_(({ settings }, ui) => {
     const pair = codePair_(settings);
     dialog_(ui, {
       mode: 'codes', fridaySet: Boolean(pair.fridayHash), saturdaySet: Boolean(pair.saturdayHash),
       revision: pair.revision, changedAt: pair.changedAt, epoch: epoch_(settings)
-    }, 'Manage invitation codes');
+    }, 'Generate codes (web form)');
   });
 }
 
@@ -796,11 +993,13 @@ function correct_() {
     const selection = book.getActiveRange();
     check_(selection && selection.getSheet().getName() === RESPONSES_ &&
       selection.getNumRows() === 1 && selection.getRow() > 1, 'Select one response row in RSVPs first.');
-    const row = selection.getSheet().getRange(selection.getRow(), 1, 1, HEADERS_.RSVPs.length).getValues()[0];
-    check_(row[0] && GROUPS_.includes(row[1]), 'Select a row containing a response.');
-    const answers = TYPES_.filter(t => t.group === row[1]).map(t => ({
+    const responses = table_(book, RESPONSES_);
+    const selected = responses.rows.find(entry => entry.row === selection.getRow());
+    check_(selected && GROUPS_.includes(selected.v[1]), 'Select a row containing a response.');
+    const row = selected.v;
+    const answers = invited_(row[1], responses.singleCompanion).filter(t => row[t.column] !== 'Not applicable').map(t => ({
       id: t.id, status: row[t.column], count: row[t.column + 1],
-      companion: t.id === 'ceremony' ? '' : row[10]
+      companion: t.id === 'ceremony' ? '' : row[companionColumn_(t, responses.singleCompanion)]
     }));
     dialog_(ui, { mode: 'correct', epoch: epoch_(settings), test: row[18] === 'Test', record: {
       id: row[0], group: row[1], name: row[2], email: row[3], note: row[11], revision: row[14], answers
@@ -876,6 +1075,7 @@ function correction_(owner, data) {
   if (result.ok) return receipt_(data);
   if (result.error === 'uncertain') return result.message ? result : ownerFailure_(null, 'correction-readback', true);
   if (result.error === 'capacity') return { ...result, message: 'Capacity exceeded for ' + result.eventId + '.' };
+  if (result.error === 'contact') return { ...result, message: 'This email already has a party reply. Correct the original reply instead.' };
   return { ...result, message: 'Correction not saved. Review the row and limits before retrying.' };
 }
 
@@ -980,7 +1180,7 @@ function clearTests_() {
       check_(signature(rows) === signature(selected), 'Test rows changed. Preview the list again.');
       const sheet = owner.book.getSheetByName(RESPONSES_);
       for (const { v, row } of rows) {
-        const range = sheet.getRange(row, 1, 1, HEADERS_.RSVPs.length);
+        const range = sheet.getRange(row, 1, 1, v.length);
         const latest = range.getValues()[0];
         check_(latest[0] === v[0] && latest[14] === v[14] && latest[18] === 'Test' && latest[19] === v[19],
           'Test rows moved. Review the remaining rows before retrying.');

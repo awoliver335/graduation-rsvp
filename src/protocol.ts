@@ -15,6 +15,11 @@ export interface Occasion {
   parking?: string
   access?: string
   arrival?: string
+  details?: string
+  infoUrl?: string
+  galleryUrl?: string
+  photoUrl?: string
+  photoCredit?: string
   cutoff?: string
   limit?: number
   remaining?: number
@@ -28,6 +33,7 @@ export interface Invitation {
   events: Occasion[]
   saved?: true
   requestId?: string
+  partyUnchanged?: true
 }
 
 export interface Answer {
@@ -90,7 +96,18 @@ export const limitFor = (event: Occasion) => Math.min(
 )
 
 const eventIds: EventId[] = ['ceremony', 'dinner', 'party']
-const details = ['venue', 'address', 'directions', 'parking', 'access', 'arrival', 'cutoff'] as const
+const details = ['venue', 'address', 'directions', 'parking', 'access', 'arrival', 'cutoff', 'details', 'photoCredit'] as const
+const links = ['infoUrl', 'galleryUrl', 'photoUrl'] as const
+
+// A broken external link shouldn't keep anyone from responding. Only render
+// absolute HTTPS links without credentials, including in the Google backup UI.
+export function guideLink(value?: string) {
+  if (!value || !/^https:\/\//i.test(value)) return
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
+  } catch { /* Ignore malformed optional links. */ }
+}
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
 const isObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -98,13 +115,13 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 function validEvent(value: unknown): value is Occasion {
   if (!isObject(value) || !eventIds.includes(value.id as EventId)
     || typeof value.title !== 'string' || !value.title.trim() || typeof value.closed !== 'boolean') return false
-  if (!Object.keys(value).every(key => ['id', 'title', 'closed', 'date', 'start', 'end', 'limit', 'remaining', ...details].includes(key))) return false
+  if (!Object.keys(value).every(key => ['id', 'title', 'closed', 'date', 'start', 'end', 'limit', 'remaining', ...details, ...links].includes(key))) return false
   if (value.date !== undefined) {
     if (typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return false
     const date = new Date(value.date + 'T12:00Z')
     if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value.date) return false
   }
-  return details.every(key => value[key] === undefined || typeof value[key] === 'string')
+  return [...details, ...links].every(key => value[key] === undefined || typeof value[key] === 'string')
     && [value.start, value.end].every(t => t === undefined ||
       (typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)))
     && (value.remaining === undefined || whole(value.remaining))
@@ -121,13 +138,16 @@ export function readResponse(data: unknown): Reply {
     if (data.ok === true && (data.mode === 'Test' || data.mode === 'Live')
       && (data.group === 'Friday' || data.group === 'Saturday')
       && Array.isArray(data.events) && data.events.every(validEvent) && whole(data.revision)
-      && Object.keys(data).every(k => ['ok', 'mode', 'group', 'events', 'revision', 'saved', 'requestId'].includes(k))) {
+      && Object.keys(data).every(k => ['ok', 'mode', 'group', 'events', 'revision', 'saved', 'requestId', 'partyUnchanged'].includes(k))) {
       const ids = data.events.map(event => event.id).sort().join(',')
-      const expected = data.group === 'Friday' ? 'ceremony,dinner' : 'party'
+      // The site can be released before the organizer upgrades the bound tracker.
+      const family = data.group === 'Friday' && ids === 'ceremony,dinner,party'
+      const allowed = family || (data.group === 'Friday' ? ids === 'ceremony,dinner' : ids === 'party')
       const acknowledged = data.saved === true && typeof data.requestId === 'string'
         && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.requestId)
       const fresh = data.saved === undefined && data.requestId === undefined
-      if (ids === expected && (data.revision === 0 ? fresh : acknowledged)) return data as unknown as Invitation
+      const validSkip = data.partyUnchanged === undefined || (family && acknowledged && data.partyUnchanged === true)
+      if (allowed && validSkip && (data.revision === 0 ? fresh : acknowledged)) return data as unknown as Invitation
     }
   }
   throw new Error('Unreadable response')

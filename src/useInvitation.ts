@@ -127,7 +127,7 @@ export function useInvitation(request: RequestGuest) {
       pending.current = null
       setInvitation(reply)
       setUncertain(false)
-      return true
+      return reply
     } catch {
       if (active.current === operation) rejected({ ok: false, error: 'uncertain' })
       return false

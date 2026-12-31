@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { RotateCw } from 'lucide-react'
 import { App, type AppProps } from './App'
 import { Rider } from './Rider'
 import { Breeze } from './Breeze'
@@ -12,7 +13,7 @@ const base = import.meta.env.BASE_URL
 
 // Let the flame settle before moving to the form. Guest input at any point
 // hands control back, including a manual jump using the View RSVP ticket.
-function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean) {
+function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean, onSettled: () => void) {
   const controller = new AbortController()
   let pending: number | undefined
   let frame = 0
@@ -29,6 +30,9 @@ function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean)
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   function scrollToForm() {
+    window.removeEventListener('scroll', cancel)
+    clearTimeout(pending)
+    pending = undefined
     const title = document.getElementById('reply-title')
     if (!title) return cancel()
     const target = document.querySelector<HTMLElement>('#rsvp input:enabled') ?? title
@@ -50,8 +54,16 @@ function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean)
     }
     move(began)
   }
-  const stop = presentTorch(banner, unlocked, checking, () => {
-    if (!controller.signal.aborted) pending = window.setTimeout(scrollToForm, reduced.matches ? 0 : 300)
+  const stop = presentTorch(banner, unlocked, checking, visible => {
+    onSettled()
+    if (!visible || controller.signal.aborted) return
+    if (!reduced.matches) {
+      window.addEventListener('scroll', cancel, { passive: true, signal: controller.signal })
+      reduced.addEventListener('change', () => {
+        if (reduced.matches && pending !== undefined) scrollToForm()
+      }, { signal: controller.signal })
+    }
+    pending = window.setTimeout(scrollToForm, reduced.matches ? 0 : 3000)
   })
   return () => {
     cancel()
@@ -63,6 +75,8 @@ function playUnlock(banner: SVGSVGElement, unlocked: boolean, checking: boolean)
 // bitmap. Its local x=0 is the centre of the rim (836,8) at every breakpoint.
 const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: boolean, checking: boolean }) {
   const effects = useRef<SVGSVGElement>(null)
+  const stop = useRef<(() => void) | undefined>(undefined)
+  const [replay, setReplay] = useState<'hidden' | 'ready' | 'playing'>('hidden')
   // Coming back from the form resumes the scenery without replaying the throw.
   useEffect(() => {
     const scene = effects.current!.parentElement!
@@ -85,14 +99,26 @@ const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: bool
     }
   }, [])
   // Start alongside App's ticket focus effect, including when there is no motion.
-  useEffect(() => playUnlock(effects.current!, unlocked, checking), [unlocked, checking])
-  return <div className="panorama" aria-hidden="true">
-    <div className="sunset-crop">
+  useEffect(() => {
+    if (!unlocked) setReplay('hidden')
+    stop.current = playUnlock(effects.current!, unlocked, checking, () => setReplay('ready'))
+    return () => stop.current?.()
+  }, [unlocked, checking])
+  function replayThrow() {
+    const banner = effects.current!
+    if (!unlocked || replay !== 'ready' || banner.dataset.phase !== 'settled') return
+    // Cancel the initial handoff. A replay has no effect on RSVP focus or data.
+    stop.current?.()
+    setReplay('playing')
+    stop.current = presentTorch(banner, true, false, () => setReplay('ready'))
+  }
+  return <div className="panorama">
+    <div className="sunset-crop" aria-hidden="true">
       <img alt="" src={base + 'coliseum-paper-sunset.png'} width="1672" height="312" fetchPriority="high"
         onError={e => { e.currentTarget.hidden = true }}/>
       <Breeze/>
     </div>
-    <svg ref={effects} className="landscape" viewBox="-240 0 480 312" preserveAspectRatio="none" focusable="false">
+    <svg ref={effects} className="landscape" viewBox="-240 0 480 312" preserveAspectRatio="none" focusable="false" aria-hidden="true">
       <defs>
         <radialGradient id="radiance">
           <stop stopColor="#fff9a0"/><stop offset=".48" stopColor="#ffbf19" stopOpacity=".52"/>
@@ -127,8 +153,13 @@ const Coliseum = memo(function Coliseum({ unlocked, checking }: { unlocked: bool
         </g>
       </g>
     </svg>
-    <Rider/>
-    <svg className="flight" focusable="false">
+    <Rider>
+      {unlocked && replay !== 'hidden' && <button type="button" className="torch-replay"
+        aria-label="Replay torch lighting" aria-disabled={replay === 'playing'} onClick={replayThrow}>
+        <RotateCw aria-hidden="true"/> Replay
+      </button>}
+    </Rider>
+    <svg className="flight" focusable="false" aria-hidden="true">
       <defs>
         <radialGradient id="ember-halo">
           <stop stopColor="#fff3a4"/><stop offset=".38" stopColor="#ffac16" stopOpacity=".65"/>

@@ -43,7 +43,7 @@ main:has(.panorama) {
   position: absolute;
   left: calc(50% + var(--gate)/2 + var(--gap));
   top: calc(100% + 1.5px);
-  transform: translateY(-55%);
+  transform: translateY(-65%);
   width: var(--horse);
   aspect-ratio: 1;
 }
@@ -53,9 +53,32 @@ main:has(.panorama) {
   inset: 94% -2% -2%;
   background: radial-gradient(ellipse closest-side, #7241214a, transparent);
 }
-.rider svg {
+.rider > svg {
   position: relative; display: block; width: 100%; overflow: visible;
   filter: drop-shadow(0 1px 1px #52190994) drop-shadow(1px 4px 3px #49150d66);
+}
+.torch-replay { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  .panorama:not(:has([hidden])) .torch-replay {
+    display: inline-flex;
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 64px;
+    min-height: 44px;
+    font-size: .83rem;
+    color: var(--red);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    pointer-events: auto;
+    outline-offset: -2px;
+  }
+  .torch-replay[aria-disabled=true] { color: var(--soft); cursor: default }
+  .torch-replay[aria-disabled=false]:hover { text-decoration-thickness: 2px }
 }
 .flight {
   pointer-events: none;
@@ -184,7 +207,7 @@ main:has(.panorama) {
     --card: clamp(133px, 32svh - 82px, 218px);
     --gate: min(92cqw, 592px);
   }
-  .rider { left: auto; right: max(6px, 50% - var(--gate)/2 - 9px); transform: translateY(-65%) }
+  .rider { left: auto; right: max(6px, 50% - var(--gate)/2 - 9px) }
   .panorama + .entry { margin-top: calc(var(--horse) * .35 + 7px) }
   .masthead:has(.countdown) .edition { gap: 0; font-size: 0 }
   .masthead:has(.countdown) .monogram { height: 30px; width: 34px }
@@ -204,6 +227,14 @@ main:has(.panorama) {
   .keepsakes + .message .letter { font-size: 1rem; line-height: 1.45; text-wrap: pretty }
   .keepsakes + .message .signature { font-size: 1.65rem; line-height: 1.1; margin-top: 13px }
   .signature span { display: block }
+}
+@media (max-width: 740px) and (prefers-reduced-motion: no-preference) {
+  /* Reserve the space directly below the horse as soon as the ticket opens,
+     so the Replay button never covers the stub or pushes the card down. */
+  .panorama:not(:has([hidden])) + .entry:has(.unlocked) {
+    margin-left: calc((100cqw - var(--gate)) / 2);
+    width: calc(var(--gate) - max(68px, var(--horse)));
+  }
 }
 @media (max-width: 565px) {
   main:has(.panorama) { --gate: calc(100cqw - 28px) }

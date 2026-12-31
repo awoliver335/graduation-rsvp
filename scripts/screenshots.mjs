@@ -87,14 +87,15 @@ try {
     const step = slow ? 16 : 40
     const start = slow ? 8 : 14
     try {
-      for (let frame=0; frame<(slow ? 130 : 108); frame++) {
+      // Include the full three-second pause and scroll in the regular clip.
+      for (let frame=0; frame<(slow ? 130 : 175); frame++) {
         if (frame === start) await unlock(page)
         await page.clock.runFor(step)
         if (frame === start + Math.ceil(280 / step) - 1) await page.locator('#rsvp').waitFor({state:'attached'})
         const phase = await page.locator('.landscape').getAttribute('data-phase')
         if (phase !== phases.at(-1)) phases.push(phase)
         await sampleScene(page, frame * step)
-        if (!slow && frame === 90 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
+        if (!slow && frame === 158 && !await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
           throw new Error('The first field should be focused')
         const png = await page.screenshot({clip})
         if (!encoder.stdin.write(png)) await once(encoder.stdin,'drain')
@@ -146,7 +147,7 @@ try {
       if (await page.locator('.landscape').getAttribute('data-phase') !== phase)
         throw new Error('Unexpected animation phase at ' + name)
       if (name === 'lit') {
-        await page.clock.runFor(1000)
+        await page.clock.runFor(3700)
         if (!await page.locator('#guest-name').evaluate(el => el.matches(':focus')))
           throw new Error('The lit torch should advance to the RSVP form')
         await goTop(page)

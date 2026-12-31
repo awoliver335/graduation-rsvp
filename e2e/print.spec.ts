@@ -10,7 +10,7 @@ const dialog = readFileSync('google-apps-script/Print.html', 'utf8')
 const decoder = createRequire(import.meta.url).resolve('jsqr')
 
 type Method = 'hostUpdate' | 'hostStatus'
-type Fault = 'timeout' | 'lost' | 'malformed' | 'misdirected'
+type Fault = 'timeout' | 'lost' | 'malformed' | 'misdirected' | 'blocked'
 type Callback = (value: unknown) => void
 
 // Render the actual bound menu's template data. Only Google services, template
@@ -26,6 +26,7 @@ async function openDialog(page: Page, mode: 'codes' | 'correct' | 'print', track
     else checks.push(request)
     const fault = faults.shift()
     if (fault === 'timeout') return { timeout: true }
+    if (fault === 'blocked') throw new Error('The call failed before reaching the handler')
     const reply = tracker.context[method](request)
     if (fault === 'lost') throw new Error('Simulated lost acknowledgment')
     if (fault === 'misdirected') return { reply: { ...reply, requestId: randomUUID() } }
@@ -51,7 +52,8 @@ async function openDialog(page: Page, mode: 'codes' | 'correct' | 'print', track
   const url = 'https://dialog.invalid/'
   await page.route('**/*', route => {
     if (route.request().url() !== url) return route.abort()
-    tracker.context[mode + '_']()
+    const handler = mode === 'codes' ? tracker.state.menu.get('Generate codes (web form)') : mode + '_'
+    tracker.context[handler]()
     const template = Reflect.get(tracker.state, 'dialog')
     expect(template.name).toBe('Print')
     const data = JSON.stringify(template.hostData).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
@@ -100,11 +102,12 @@ test('single universal print label has a blank code line and no private data', a
   expect(calls).toEqual([])
 })
 
-test('manage codes masks generated values, rejects equivalent codes and requires confirmation', async ({ page }) => {
+test('the optional generator masks codes, rejects equivalent values and requires confirmation', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   const tracker = createTracker(false)
   tracker.context.setup_()
   const { calls, updates } = await openDialog(page, 'codes', tracker)
+  await expect(page.getByRole('heading')).toHaveText('Generate codes (web form)')
   const friday = page.locator('#friday')
   const saturday = page.locator('#saturday')
   const confirm = page.getByRole('checkbox')
@@ -238,6 +241,22 @@ test('a timeout before commit verifies the request before allowing another save'
   expect(tracker.post({ action: 'lookup', credential: next }).group).toBe('Saturday')
 })
 
+test('a blocked dialog points to the Sheets menu without resending either code', async ({ page }) => {
+  const { calls, faults, tracker } = await openDialog(page, 'codes')
+  const original = Reflect.get(tracker.props, 'sharedCodes')
+  const next = await prepareRotation(page)
+  faults.push('blocked', 'blocked', 'blocked')
+  await page.locator('#save').click()
+  await expect(page.locator('#verify')).toBeVisible()
+  await page.locator('#verify').click()
+  await expect(page.locator('#verify')).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Graduation → Manage invitation codes')
+  await expect(page.locator('#save')).toBeDisabled()
+  expect(await page.locator('#saturday').inputValue() === next).toBe(true)
+  expect(Reflect.get(tracker.props, 'sharedCodes') === original).toBe(true)
+  expect(calls).toEqual(['hostUpdate', 'hostStatus', 'hostStatus'])
+})
+
 test('when verification also fails only a status check is available', async ({ page }) => {
   const { calls, faults } = await openDialog(page, 'codes')
   await prepareRotation(page)
@@ -258,7 +277,8 @@ test('owner corrections bind the selected ID and revision and clear hidden compa
   const guest = {
     group: 'Friday', mode: 'Test', revision: 0, requestId: randomUUID(), editKey: randomBytes(32).toString('base64url'),
     name: 'Test <img> Guest', email: 'sample@example.org', note: 'Test "note" & details',
-    answers: [{ id: 'dinner', status: 'Yes', count: 2, companion: 'Test Companion' }],
+    answers: [{ id: 'dinner', status: 'Yes', count: 2, companion: 'Test Companion' },
+      { id: 'party', status: 'Yes', count: 2, companion: 'Party Companion' }],
   }
   expect(tracker.post({ action: 'save', credential: tracker.codes.Friday, payload: JSON.stringify(guest) }).ok).toBe(true)
   const row = data.RSVPs[1]
@@ -266,7 +286,7 @@ test('owner corrections bind the selected ID and revision and clear hidden compa
   const { calls, updates, faults } = await openDialog(page, 'correct', tracker)
   await expect(page.locator('#record-info')).toContainText('Test · Friday')
   await expect(page.locator('#record-info img')).toHaveCount(0)
-  await expect(page.locator('#answers fieldset')).toHaveCount(2)
+  await expect(page.locator('#answers fieldset')).toHaveCount(3)
   const ceremony = page.getByRole('group', { name: 'Ceremony' })
   const dinner = page.getByRole('group', { name: 'Dinner' })
   await ceremony.getByRole('combobox').selectOption('Yes')
@@ -275,6 +295,8 @@ test('owner corrections bind the selected ID and revision and clear hidden compa
   expect(await dinner.locator('input[type=number]').evaluate(el => (el as HTMLInputElement).validity.rangeOverflow)).toBe(true)
   await dinner.getByRole('spinbutton').fill('2')
   const companion = dinner.getByLabel('Companion’s full name')
+  const partyCompanion = page.getByRole('group', { name: 'Party' }).getByLabel('Companion’s full name')
+  await expect(partyCompanion).toHaveValue('Party Companion')
   await expect(companion).toHaveValue('')
   await companion.fill('New Companion')
   await dinner.getByRole('combobox').selectOption('No')
@@ -288,9 +310,11 @@ test('owner corrections bind the selected ID and revision and clear hidden compa
     action: 'correct', confirmed: true, id: row[0], revision: 1, epoch: 0, requestId: expect.any(String),
     name: guest.name, email: guest.email, group: guest.group, note: guest.note,
     answers: [{ id: 'ceremony', status: 'Yes', count: 3, companion: '' },
-      { id: 'dinner', status: 'No', count: 0, companion: '' }],
+      { id: 'dinner', status: 'No', count: 0, companion: '' },
+      { id: 'party', status: 'Yes', count: 2, companion: 'Party Companion' }],
   }])
-  expect(row.slice(4, 11)).toEqual(['Yes', 3, 'No', 0, 'Not applicable', 0, ''])
+  expect(row.slice(4, 11)).toEqual(['Yes', 3, 'No', 0, 'Yes', 2, ''])
+  expect(row[20]).toBe('Party Companion')
   expect(row[14]).toBe(2)
   expect(tracker.state.writes).toHaveLength(2)
 })

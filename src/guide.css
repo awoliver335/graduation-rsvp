@@ -1,0 +1,72 @@
+.rsvp .view-details {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  color: var(--red);
+  margin-top: 8px;
+  font-size: 1rem;
+  font-weight: 850;
+  text-align: left;
+}
+.view-details svg { width: 1em; stroke-width: 3; transition: transform .16s ease }
+.view-details:hover { text-decoration: underline; text-underline-offset: 4px }
+.view-details:hover svg { transform: translateX(3px) }
+html:has(.guide[open]) { overflow: hidden }
+.guide {
+  width: min(620px, calc(100% - 28px));
+  max-width: none;
+  max-height: min(90dvh, 880px);
+  margin: auto;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #92532e;
+  border-radius: 10px;
+  box-shadow: 0 18px 64px #3917084d;
+  font-size: 1rem;
+  line-height: 1.5;
+  overscroll-behavior: contain;
+  --gutter: clamp(18px, 5vw, 36px);
+}
+.guide::backdrop { background: #240c0bbd }
+.guide-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--red);
+  color: var(--paper);
+  padding: 5px calc(var(--gutter) - 10px) 5px var(--gutter);
+}
+.guide-nav button { display: inline-flex; align-items: center; gap: 9px; font-size: .93rem }
+.guide-nav button:last-child { min-width: 44px; justify-content: center }
+.guide-nav button:hover { color: var(--gold) }
+.guide-nav button:focus-visible { outline-color: var(--gold); outline-offset: 1px }
+.guide-title {
+  padding: 5px var(--gutter) 22px;
+  background: var(--red);
+  color: var(--paper);
+  border-bottom: 4px solid var(--gold);
+}
+.guide-title h2 {
+  text-transform: uppercase;
+  font: 400 clamp(2rem, 7vw, 3.4rem)/1.12 var(--display);
+  margin: 0;
+}
+.guide-title p { font-weight: 700; text-wrap: balance }
+.guide figure { margin: 0 }
+.guide figure img { display: block; width: 100%; max-height: 34dvh; object-fit: cover; aspect-ratio: 2.1 }
+.guide figcaption { margin: 7px var(--gutter) 0; color: var(--soft); font-size: .8rem }
+.guide-body { padding: 22px var(--gutter) 24px }
+.rsvp .guide-place h3 { font-size: 1.5rem; color: var(--red) }
+.guide-actions { display: flex; flex-wrap: wrap; column-gap: 22px; margin-top: 6px }
+.rsvp .guide-body a { font-size: .96rem; gap: 8px }
+.guide-body > a { display: flex; width: fit-content }
+.guide-note { padding-block: 17px; border-top: 1px dashed var(--line) }
+.guide-place { padding-bottom: 14px }
+.rsvp .guide-note h3 { font-size: 1.1rem; letter-spacing: -.015em }
+.rsvp .guide-note p { white-space: pre-line; text-wrap: pretty }
+@media (prefers-reduced-motion: no-preference) {
+  .guide[open] { animation: show .18s ease-out }
+}

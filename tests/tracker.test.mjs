@@ -107,10 +107,10 @@ test('installed Summary aggregates track both modes through a failed edit, a ret
     .map(row => row.slice(2, 5).map(formula => aggregate(RSVPs, formula)))
   const contacts = mode => Summary.find(row => row[8] === mode)
     .slice(9, 12).map(formula => aggregate(RSVPs, formula))
-  const friday = reply('Friday', [answer('ceremony', 3), answer('dinner', 2)])
+  const friday = reply('Friday', [answer('ceremony', 3), answer('dinner', 2), answer('party', 0)])
   const saturday = reply('Saturday', [answer('party', 2)])
-  assert.ok(submit(t, friday).saved)
   assert.ok(submit(t, saturday).saved)
+  assert.ok(submit(t, friday).partyUnchanged)
   assert.deepEqual(totals('Test'), [[3, 1, 0], [2, 1, 0], [2, 1, 0]])
   assert.deepEqual(contacts('Test'), [1, 1, 1])
   assert.deepEqual(contacts('Live'), [0, 0, 0])
@@ -126,11 +126,11 @@ test('installed Summary aggregates track both modes through a failed edit, a ret
   assert.deepEqual(totals('Test'), [[3, 1, 0], [2, 1, 0], [1, 1, 0]])
   Events[1][19] = 'Live'
   t.state.now += 60000
-  assert.ok(submit(t, reply('Friday', [answer('ceremony', 0), answer('dinner', 1)], 'Live')).saved)
-  assert.deepEqual(totals('Live'), [[0, 0, 1], [1, 1, 0], [0, 0, 0]])
+  assert.ok(submit(t, reply('Friday', [answer('ceremony', 0), answer('dinner', 1), answer('party', 0)], 'Live')).saved)
+  assert.deepEqual(totals('Live'), [[0, 0, 1], [1, 1, 0], [0, 0, 1]])
   assert.deepEqual(contacts('Live'), [1, 1, 0])
   const latest = Summary.slice(4, 7).map(row => aggregate(RSVPs, '=' + row[6].match(/MAXIFS\([^)]+\)/)[0]))
-  assert.deepEqual(latest, [RSVPs[1][13], RSVPs[1][13], RSVPs[2][13]])
+  assert.deepEqual(latest, [RSVPs[2][13], RSVPs[2][13], RSVPs[1][13]])
   assert.ok(latest[2] > latest[1])
   RSVPs[2][22] = 'Owner notes'
   let approved = false
@@ -143,7 +143,7 @@ test('installed Summary aggregates track both modes through a failed edit, a ret
   assert.equal(approved, true)
   assert.deepEqual(totals('Test'), [[0, 0, 0], [0, 0, 0], [0, 0, 0]])
   assert.deepEqual(contacts('Test'), [0, 0, 0])
-  assert.deepEqual(totals('Live'), [[0, 0, 1], [1, 1, 0], [0, 0, 0]])
+  assert.deepEqual(totals('Live'), [[0, 0, 1], [1, 1, 0], [0, 0, 1]])
   assert.deepEqual(contacts('Live'), [1, 1, 0])
   assert.equal(RSVPs[2][22], 'Owner notes')
 })
@@ -151,24 +151,24 @@ test('installed Summary aggregates track both modes through a failed edit, a ret
 test('a selected correction updates the right Summary totals after sorting and changing mode', () => {
   const t = createTracker()
   const { Events, RSVPs, Summary } = t.data
-  const ceremony = reply('Friday', [answer('ceremony', 3), answer('dinner', 0)])
+  const ceremony = reply('Friday', [answer('ceremony', 3), answer('dinner', 0), answer('party', 0)])
   assert.ok(submit(t, ceremony).saved)
   t.state.selection = t.book.getSheetByName('RSVPs').getRange(2, 2)
   t.context[t.state.menu.get('Correct selected RSVP')]()
   const { record } = t.state.dialog.hostData
   Events[1][19] = 'Live'
-  assert.ok(submit(t, reply('Friday', [answer('ceremony', 1), answer('dinner', 1)], 'Live')).saved)
+  assert.ok(submit(t, reply('Friday', [answer('ceremony', 1), answer('dinner', 1), answer('party', 0)], 'Live')).saved)
   const live = structuredClone(RSVPs[2])
   RSVPs.push(RSVPs.splice(1, 1)[0])
   const change = {
     ...record, action: 'correct', confirmed: true, requestId: randomUUID(), epoch: t.state.dialog.hostData.epoch,
-    answers: [answer('ceremony', 0), answer('dinner', 2)],
+    answers: [answer('ceremony', 0), answer('dinner', 2), answer('party', 2)],
   }
   assert.ok(t.context.hostUpdate(change).ok)
   assert.equal(RSVPs[2][0], record.id)
   assert.equal(RSVPs[2][14], record.revision + 1)
   assert.deepEqual(RSVPs[1], live)
-  assert.deepEqual(Summary.slice(1, 7).map(row => aggregate(RSVPs, row[2])), [1, 1, 0, 0, 2, 0])
+  assert.deepEqual(Summary.slice(1, 7).map(row => aggregate(RSVPs, row[2])), [1, 1, 0, 0, 2, 2])
   assert.deepEqual(Summary.slice(4, 7).map(row => aggregate(RSVPs, row[4])), [1, 0, 0])
   Events[1][19] = 'Test'
   const edit = { ...ceremony, requestId: randomUUID(), revision: record.revision + 1 }
@@ -194,6 +194,6 @@ test('Pacific cutoff dates retain sheet wall time across winter and summer with 
     assert.equal(dinner.start, '19:00')
     assert.equal(dinner.end, undefined)
     t.state.now++
-    assert.deepEqual(lookup().map(event => event.closed), [true, false])
+    assert.deepEqual(lookup().map(event => event.closed), [true, false, false])
   }
 })

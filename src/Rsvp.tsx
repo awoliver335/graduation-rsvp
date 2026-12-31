@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, CalendarDays, Check, Download, ExternalLink, LockKeyhole, MapPin, Minus, Plus, X } from 'lucide-react'
-import { calendar, formatDate, formatTime } from './calendar'
+import { ArrowRight, CalendarDays, Check, Download, LockKeyhole, MapPin, Minus, Plus, X } from 'lucide-react'
+import { calendar, formatDate } from './calendar'
+import { EventGuide, eventTime, mapUrl } from './EventGuide'
 import { limitFor, validEmail, validName, type Answer, type Choice, type EventId, type Invitation, type Occasion } from './protocol'
 import type { Session } from './useInvitation'
 
@@ -27,7 +28,7 @@ function countProblem(event: Occasion, answer: Draft) {
 }
 
 function Details({ event, receipt }: { event: Occasion, receipt: boolean }) {
-  const { date, start, end } = event
+  const { date } = event
   return <>
     <div className="date-block">
       {date ? <time dateTime={date}>
@@ -38,24 +39,14 @@ function Details({ event, receipt }: { event: Occasion, receipt: boolean }) {
     </div>
     <div className="event-info">
       <h3>{event.title}</h3>
-      <p className="event-time">{start ? formatTime(start) + (end ? ' – ' + formatTime(end) : '') + ' PT' : 'Time to come'}</p>
+      <p className="event-time">{eventTime(event)}</p>
       {event.venue && <p className="venue">{event.venue}</p>}
-      {event.address && <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(event.address)}
+      {event.address && <a href={mapUrl(event.address)}
         target="_blank" rel="noreferrer"><MapPin />{event.address}</a>}
       {!event.venue && !event.address && <p>Location to come</p>}
-      {!receipt && <>
-        {event.arrival && <p>{event.arrival}</p>}
-        {event.directions && <p><strong>Directions</strong> {event.directions}</p>}
-        {event.parking && <p><strong>Parking</strong> {event.parking}</p>}
-        {event.access && <p><strong>Accessibility</strong> {event.access}</p>}
-        {event.cutoff && !event.closed && <p className="deadline">RSVP by {event.cutoff}</p>}
-      </>}
-      {event.id === 'ceremony' && <>
-        <p className="ceremony-note">This helps Austin plan and doesn’t reserve a USC seat.</p>
-        <a href="https://viterbigrad.usc.edu/masters-commencement-ceremonies/" target="_blank" rel="noreferrer">
-          USC Viterbi guest information <ExternalLink />
-        </a>
-      </>}
+      {!receipt && event.cutoff && !event.closed && <p className="deadline">RSVP by {event.cutoff}</p>}
+      {event.id === 'ceremony' && <p className="ceremony-note">This helps Austin plan and doesn’t reserve a USC seat.</p>}
+      <EventGuide event={event} />
     </div>
   </>
 }
@@ -65,6 +56,7 @@ function Result({ event, answer }: { event: Occasion, answer?: Draft }) {
   const links = attending ? calendar({ ...event, status: 'Yes' }) : null
   return <>
     {attending && <strong className="confirmed"><Check />Confirmed · {Number(answer.count)} attending</strong>}
+    {attending && answer.companion && <span>Companion · {answer.companion.trim()}</span>}
     {answer?.status === 'No' && <strong>Can’t make it · 0 attending</strong>}
     {event.closed && <p className="closed">
       <strong>RSVP closed</strong>
@@ -83,13 +75,13 @@ function ErrorText({ id, message }: { id: string, message?: string }) {
   return message ? <span id={id} className="field-error">{message}</span> : null
 }
 
-function PersonField({ id, label, value, onChange, error, hint, readOnly = false, autoComplete = 'off' }: {
+function PersonField({ id, label, value, onChange, error, hint, suffix, readOnly = false, autoComplete = 'off' }: {
   id: string, label: string, value: string, onChange: (value: string) => void,
-  error?: string, hint?: string, readOnly?: boolean, autoComplete?: string
+  error?: string, hint?: string, suffix?: string, readOnly?: boolean, autoComplete?: string
 }) {
   const email = autoComplete === 'email'
   return <div className="person-field">
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id}>{label}{suffix && <span className="sr-only"> for {suffix}</span>}</label>
     <input type={email ? 'email' : 'text'} id={id} value={value} required={!readOnly} readOnly={readOnly}
       autoComplete={autoComplete} autoCapitalize={email ? 'off' : 'words'} maxLength={email ? 254 : 120}
       spellCheck={false} aria-invalid={Boolean(error)}
@@ -148,7 +140,7 @@ function AnswerControls({ event, answer, attempted, update }: {
         <ErrorText id={id + '-count-error'} message={problem} />
       </div>
       {needsCompanion(event, answer) && !problem &&
-        <PersonField id={id + '-companion'} label="Companion’s full name" value={companion}
+        <PersonField id={id + '-companion'} label="Companion’s full name" suffix={event.title} value={companion}
           error={attempted && !validName(companion) ? 'Enter your companion’s full name.' : undefined}
           onChange={name => update({ ...answer, companion: name })} />}
     </>}
@@ -166,7 +158,8 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
   const [receipt, setReceipt] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  const open = events.filter(event => !event.closed)
+  const unchanged = (event: Occasion) => invitation.partyUnchanged && event.id === 'party'
+  const open = events.filter(event => !event.closed && !unchanged(event))
   const editing = !receipt && open.length > 0
   const accepted = events.some(event => confirmed[event.id]?.status === 'Yes')
 
@@ -205,7 +198,12 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
       name: name.trim(), email: email.trim().toLowerCase(), note: '', answers: choices,
     })
     if (saved) {
-      setConfirmed({ ...confirmed, ...Object.fromEntries(open.map(event => [event.id, answers[event.id]])) })
+      const updated = { ...confirmed, ...Object.fromEntries(open.map(event => [event.id, answers[event.id]])) }
+      if (saved.partyUnchanged) {
+        delete updated.party
+        setAnswers(updated)
+      }
+      setConfirmed(updated)
       setReceipt(true)
       setAttempted(false)
     }
@@ -218,7 +216,8 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
       </h2>
       {mode === 'Test' && <span className="test-mode">Test mode · Use fictional details</span>}
     </div>
-    {receipt && <p className="thanks">{accepted ? 'See you there! Fight On!' : 'Thanks for letting me know. You’ll be missed!'}</p>}
+    {receipt && <p className="thanks">{accepted ? 'See you there! Fight On!' :
+      invitation.partyUnchanged ? 'Thanks for your Friday reply!' : 'Thanks for letting me know. You’ll be missed!'}</p>}
     <form onSubmit={submit} ref={form} noValidate>
       {editing && <fieldset className="respondent" disabled={busy || uncertain}>
         <legend className="sr-only">Your details</legend>
@@ -233,7 +232,10 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
         <article key={event.id} className="stub" aria-label={event.title}>
           <Details event={event} receipt={receipt} />
           <div className="response">
-            {event.closed || !editing ? <Result event={event} answer={confirmed[event.id]} /> :
+            {unchanged(event) ? <div>
+              <strong>No change to Saturday</strong>
+              <p>No new party reply was saved. Contact Austin if you need a change.</p>
+            </div> : event.closed || !editing ? <Result event={event} answer={confirmed[event.id]} /> :
               <fieldset disabled={busy || uncertain}>
                 <legend className="sr-only">{event.title} response</legend>
                 <AnswerControls event={event} answer={answers[event.id] || empty} attempted={attempted}

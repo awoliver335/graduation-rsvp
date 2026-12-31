@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { validName, validEmail, limitFor, readResponse, requestBody } from '../src/protocol.ts'
+import { validName, validEmail, limitFor, readResponse, requestBody, guideLink } from '../src/protocol.ts'
 import { createTracker } from './backend-fixture.mjs'
 import { testEndpoint } from './urls.ts'
 import { googleRequest } from '../src/network.ts'
@@ -62,7 +62,7 @@ test('signed-out POST and fallback RPC agree on both groups, edits, retries and 
     const editKey = randomBytes(32).toString('base64url')
     for (const revision of [0, 1]) {
       const data = {
-        name: 'Example Person', email: 'a.b+test@example.com', note: '', group, mode: 'Test', editKey,
+        name: 'Example Person', email: 'a.b+' + group + '@example.com', note: '', group, mode: 'Test', editKey,
         requestId: randomUUID(), revision,
         answers: initial.events.map(({ id }) => ({ id, status: 'Yes', count: 1, companion: '' })),
       }
@@ -85,6 +85,26 @@ test('signed-out POST and fallback RPC agree on both groups, edits, retries and 
       }
       assert.equal(tracker.state.writes.length, writes)
     }
+  }
+})
+
+test('only a saved three-event Family receipt can leave Saturday unchanged', () => {
+  const events = ['ceremony', 'dinner', 'party'].map(id => ({ id, title: id, closed: false }))
+  const family = { ok: true, mode: 'Test', group: 'Friday', events, revision: 0 }
+  const ack = { ...family, saved: true, requestId: randomUUID(), revision: 1, partyUnchanged: true }
+  for (const data of [family, ack, { ...family, events: events.slice(0, 2) }]) {
+    assert.equal(readResponse(data), data)
+  }
+  for (const data of [{ ...family, partyUnchanged: true }, { ...ack, partyUnchanged: false },
+    { ...ack, group: 'Saturday', events: events.slice(-1) }, { ...ack, events: events.slice(0, 2) },
+    { ...ack, events: [...events, events[2]] }]) assert.throws(() => readResponse(data), /Unreadable/)
+})
+
+test('optional guide links must be absolute HTTPS URLs without credentials', () => {
+  assert.equal(guideLink('https://example.org/entrance.jpg'), 'https://example.org/entrance.jpg')
+  for (const input of ['http://example.org/', '//other.example', 'data:text/html,example',
+    'javascript:alert(1)', 'https://user:secret@example.org/', 'https://', '', undefined]) {
+    assert.equal(guideLink(input), undefined)
   }
 })
 

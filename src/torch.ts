@@ -44,7 +44,9 @@ function throwPath(overlay: SVGSVGElement, tip: SVGGraphicsElement, burner: SVGG
   }
 }
 
-export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking: boolean, onLit: () => void) {
+// Finish visual playback even if the guest leaves the scene. Only a visible
+// completion is eligible to advance to the form on the initial unlock.
+export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking: boolean, onLit: (visible: boolean) => void) {
   const scene = banner.parentElement!
   const overlay = scene.querySelector<SVGSVGElement>('.flight')!
   const part = (name: string) => scene.querySelector<SVGGraphicsElement>('[data-fx="' + name + '"]')!
@@ -131,7 +133,7 @@ export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking:
   const preference = matchMedia('(prefers-reduced-motion: reduce)')
   if (!unlocked || document.hidden || preference.matches || scene.querySelector('[hidden]')) {
     draw(unlocked ? end : 0)
-    if (unlocked && !document.hidden) onLit()
+    if (unlocked) onLit(!document.hidden)
     return
   }
 
@@ -149,16 +151,14 @@ export function presentTorch(banner: SVGSVGElement, unlocked: boolean, checking:
     preference.removeEventListener('change', settle)
     window.removeEventListener('resize', resize)
   }
-  function stopOffscreen() {
+  function finish(visible: boolean) {
     if (stopped) return
     cleanup()
     draw(end)
+    onLit(visible)
   }
-  function settle() {
-    if (stopped) return
-    stopOffscreen()
-    onLit()
-  }
+  function stopOffscreen() { finish(false) }
+  function settle() { finish(true) }
   function resize() {
     if (path) settle()
   }

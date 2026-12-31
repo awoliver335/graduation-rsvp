@@ -24,7 +24,7 @@ async function submitCode(page: Page, value = randomBytes(6).toString('hex')) {
   await codeInput(page).press('Enter')
 }
 
-test('only a verified lookup starts the throw and lights the burner once per invitation', async ({page}) => {
+test('only a verified lookup starts the automatic throw and unlocks replay', async ({page}) => {
   let requests = 0
   let resume!: () => void
   const gate = new Promise<void>(resolve => { resume = resolve })
@@ -37,8 +37,11 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   })
   await freeze(page)
   const svg = page.locator('.landscape')
+  const replay = button(page,'Replay torch lighting')
   const flame = page.locator('[data-fx=fire]')
   const arm = page.locator('[data-fx=wrist]')
+  // React renders the artwork before the scene effect sets the resting pose.
+  await expect(arm).toHaveAttribute('transform', /^rotate\(/)
   const resting = await arm.getAttribute('transform')
   const initialRider = await page.locator('.rider').boundingBox()
   const typed = randomBytes(6).toString('hex')
@@ -46,6 +49,7 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   await expect(page.getByRole('alert')).toContainText('try again')
   await expect(codeInput(page)).toHaveValue(typed)
   await expect(svg).toHaveAttribute('data-lit','false')
+  await expect(replay).toHaveCount(0)
   await codeInput(page).press('Enter')
   await expect(page.getByRole('alert')).toContainText('didn’t work')
   await page.clock.runFor(1700)
@@ -78,6 +82,7 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   await expect(flame).toHaveAttribute('opacity','0')
   await page.clock.runFor(495)
   await expect(svg).toHaveAttribute('data-phase','ignition')
+  await expect(replay).toHaveCount(0)
   await expect(flame).toHaveAttribute('opacity','1')
   // Rotate during ignition. Compare the rendered origin of the flame to
   // the actual source pixel on the centred and cropped panorama.
@@ -107,6 +112,7 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   }
   await page.clock.runFor(905)
   await expect(svg).toHaveAttribute('data-phase','settled')
+  await expect(replay).toBeVisible()
   expect(await arm.getAttribute('transform')).toBe(resting)
   await button(page,'Flip card').evaluate(b => (b as HTMLButtonElement).click())
   await page.clock.runFor(1300)
@@ -120,6 +126,7 @@ test('only a verified lookup starts the throw and lights the burner once per inv
   await expect(svg).toHaveAttribute('data-transitions',',true')
   await button(page,'Enter another code').evaluate(b => (b as HTMLButtonElement).click())
   await expect(svg).toHaveAttribute('data-phase','idle')
+  await expect(replay).toHaveCount(0)
   await expect(codeInput(page)).toHaveValue('')
   await expect(svg).toHaveAttribute('data-lit','false')
 })
@@ -198,7 +205,7 @@ for (const [width, height] of [[2240,1196],[1440,1093],[390,844],[320,568]]) {
   })
 }
 
-test('an unlocked invitation moves to the form only after the flame settles', async ({page}) => {
+test('the first unlock waits three seconds after the flame settles before scrolling', async ({page}) => {
   await openWithValidLookup(page)
   const banner = page.locator('.landscape')
   const name = page.locator('#guest-name')
@@ -209,8 +216,10 @@ test('an unlocked invitation moves to the form only after the flame settles', as
   await expect(button(page,'View RSVP')).toBeFocused()
   await page.clock.runFor(400)
   await expect(banner).toHaveAttribute('data-phase','settled')
+  await page.clock.runFor(2850)
+  await expect(button(page,'View RSVP')).toBeFocused()
   expect(await page.evaluate(() => scrollY)).toBe(0)
-  await page.clock.runFor(450)
+  await page.clock.runFor(300)
   const midway = await page.evaluate(() => scrollY)
   expect(midway).toBeGreaterThan(0)
   await page.clock.runFor(500)
@@ -220,13 +229,51 @@ test('an unlocked invitation moves to the form only after the flame settles', as
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(midway)
 })
 
+test('Replay cancels the automatic scroll without resetting the invitation or stacking throws', async ({page}) => {
+  let lookups = 0
+  await page.route(scriptRoute, route => {
+    lookups++
+    return route.fulfill({json:reply})
+  })
+  await freeze(page)
+  const scene = page.locator('.landscape')
+  const replay = button(page,'Replay torch lighting')
+  await submitCode(page)
+  await expect(scene).toHaveAttribute('data-phase','windup')
+  await page.clock.runFor(1600)
+  await expect(replay).toBeVisible()
+  const target = (await replay.boundingBox())!
+  expect(target.height).toBeGreaterThanOrEqual(44)
+  await replay.press('Enter')
+  await expect(replay).toBeDisabled()
+  await page.clock.runFor(550)
+  await expect(scene).toHaveAttribute('data-phase','flight')
+  await replay.press('Space')
+  await expect(scene).toHaveAttribute('data-phase','flight')
+  await page.clock.runFor(4600)
+  await expect(replay).toBeEnabled()
+  await expect(replay).toBeFocused()
+  await expect(scene).toHaveAttribute('data-lit','true')
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  const name = page.locator('#guest-name')
+  await name.fill('Sample Guest')
+  await page.evaluate(() => window.scrollTo({top:0,behavior:'instant'}))
+  await replay.evaluate(b => (b as HTMLButtonElement).click())
+  await expect(scene).toHaveAttribute('data-phase','windup')
+  await page.clock.runFor(5300)
+  await expect(name).toHaveValue('Sample Guest')
+  await expect(scene).toHaveAttribute('data-phase','settled')
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  expect(lookups).toBe(1)
+})
+
 test('the torch does not interrupt a guest who navigates or resets during the throw', async ({page}) => {
   await openWithValidLookup(page)
   const banner = page.locator('.landscape')
   await submitCode(page)
   await expect(banner).toHaveAttribute('data-phase','windup')
   await page.keyboard.press('Tab')
-  await page.clock.runFor(2200)
+  await page.clock.runFor(5300)
   await expect(button(page,'Flip card')).toBeFocused()
   await button(page,'Enter another code').evaluate(el => (el as HTMLButtonElement).click())
   await submitCode(page)
@@ -234,7 +281,7 @@ test('the torch does not interrupt a guest who navigates or resets during the th
   await page.clock.runFor(1600)
   await expect(banner).toHaveAttribute('data-phase','settled')
   await button(page,'Enter another code').evaluate(el => (el as HTMLButtonElement).click())
-  await page.clock.runFor(500)
+  await page.clock.runFor(3800)
   await expect(codeInput(page)).toBeFocused()
   await expect(banner).toHaveAttribute('data-lit','false')
   expect(await page.evaluate(() => scrollY)).toBe(0)
@@ -244,7 +291,7 @@ test('manual scrolling interrupts the transition without taking focus', async ({
   await openWithValidLookup(page)
   await submitCode(page)
   await expect(page.locator('.landscape')).toHaveAttribute('data-phase','windup')
-  await page.clock.runFor(2050)
+  await page.clock.runFor(4750)
   const offset = await page.evaluate(() => {
     document.dispatchEvent(new WheelEvent('wheel', {deltaY: -100}))
     return scrollY
@@ -288,6 +335,7 @@ test('leaving the banner or enabling reduced motion settles the throw without re
     .map(a => (a as CSSAnimation).animationName))
   await expect.poll(loops).toEqual(expect.arrayContaining([
     'billow', 'curl', 'sway', 'rustle', 'sunshine', 'tail-swish', 'cape-lift', 'plume-nod',
+    'horse-nod', 'pat-mane',
   ]))
   expect(await loops()).not.toContain('flicker')
   await codeInput(page).fill(randomBytes(6).toString('hex'))
@@ -310,6 +358,7 @@ test('leaving the banner or enabling reduced motion settles the throw without re
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(svg).toHaveAttribute('data-phase','settled')
   await expect(svg).toHaveAttribute('data-lit','true')
+  await expect(button(page,'Replay torch lighting')).toBeHidden()
   await expect.poll(loops).toEqual([])
   await page.emulateMedia({reducedMotion:'no-preference'})
   await expect(svg).toHaveAttribute('data-phase','settled')

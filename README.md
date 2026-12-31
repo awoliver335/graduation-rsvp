@@ -21,7 +21,7 @@ Open the address Vite prints under `/graduation-rsvp/`. Choose **Try a sample in
 
 Sample replies stay in the current tab. **Switch invitation** opens a blank form and **Reset demo** clears sample replies. Use fictional details.
 
-**Use Google Sheet codes** connects to the configured tracker and can write real replies. Its [Friday and Saturday groups](#shared-invitations) differ from the local samples.
+**Use Google Sheet codes** connects to the configured tracker and can write real replies. The [Friday and Saturday groups](#shared-invitations) correspond to the Family and Friend samples after the tracker upgrade.
 
 On Windows, stop the project’s demo, dev and preview servers with **Ctrl+C** before `npm ci`. Vite can lock Rolldown files and interrupt an install with `EPERM`. If Vite or `jsqr` is missing afterward, stop those servers and repeat `npm ci`.
 
@@ -46,32 +46,34 @@ Compare the [desktop](docs/screenshots/desktop.png) and [phone](docs/screenshots
 
 | Owner label | Events unlocked | Guest counts |
 | --- | --- | --- |
-| Friday | Ceremony and dinner, answered independently | Ceremony follows the optional host limit. Dinner allows one or two. |
-| Saturday | Party | One or two. |
+| Friday (Family) | Ceremony, dinner and Saturday party, answered independently | Ceremony follows the optional host limit. Dinner and party each allow one or two. |
+| Saturday (Party) | Saturday party only | One or two. |
 
-Counts include the respondent and children. Dinner and party require a companion’s full name for two attendees. The Coliseum is decorative. A ceremony response helps Austin plan and does not reserve a USC seat.
+Counts include the respondent and children. Dinner and party each require a companion’s full name for two attendees. They can be different people. The owner sees dinner names in RSVPs K and party names in U. A ceremony response helps Austin plan and does not reserve a USC seat.
+
+**One Saturday reply per email.** The first yes or no stands across both invitations in the same mode. When Party was used first, the Family reply saves the other events and shows “No change to Saturday.” When Family answered Saturday first, a separate Party form cannot add a row. Existing answers remain private. Only the original editing session or an organizer correction can change them. Both groups draw from one party capacity.
 
 [Check the Sheet](#check-the-private-sheet) · [Manage codes](#configure-or-rotate-codes) · [Release and verify](#release-and-verify) · [Correct a reply](#correct-a-reply) · [Roll back](#roll-back-a-release)
 
 ## Owner upgrade after approval
 
-**For the shared-code repair, follow the [short installation and rollback guide](docs/apps-script-repair.md).** The existing tracker needs two file updates and a new version of the existing Google web app. No migration, setup rerun or Pages release is required.
+The website and Google web app are separate deployments. Publish the compatible website first. It accepts the two-event Family response until the tracker upgrade enables all three events. Keep the existing shared codes and web app URL.
 
 1. **Protect existing replies.** Plan a quiet period with no guest submissions. As the owner, name the current version in the Sheet’s version history. Save the current script files privately. Record the deployed version, production `/exec` URL, Pages commit, mode and totals. Keep the original Sheet, Script Properties and all backups private.
 2. **Choose the files.** In the original Sheet open **Extensions → Apps Script**. Replace the contents of the files listed below from the same reviewed commit. Save and reload the Sheet.
 
    | Current tracker | Files to replace | Next step |
    | --- | --- | --- |
-   | Already uses the current shared tracker with Events, RSVPs and Summary | [Code.gs](google-apps-script/Code.gs) and [Print.html](google-apps-script/Print.html). The generated [Guest.html](google-apps-script/Guest.html) is unchanged by the repair. | Update the existing deployment before any code change. Keep codes, rows and settings. |
+   | Shared tracker with Events, RSVPs and Summary | [Code.gs](google-apps-script/Code.gs), [Guest.html](google-apps-script/Guest.html) and the matching [Print.html](google-apps-script/Print.html). | Update the existing deployment, then run setup once. |
    | Still uses household assignments, or first installation | All three files above. Create missing HTML files as `Guest` and `Print`. | Redeploy, then follow setup below. |
 
 3. **Redeploy Google.** Choose **Deploy → Manage deployments**, select the existing web app, then **Edit → Version → New version → Deploy**. [Editing the deployment preserves its URL](https://developers.google.com/apps-script/concepts/deployments). For a first installation only, choose **Deploy → New deployment → Web app**. Verify **Execute as Me** and **Anyone** access. Save the production `/exec` URL. [Google’s web app guide](https://developers.google.com/apps-script/guides/web)
 4. **Check time settings.** The tracker interprets schedule fields and cutoffs in `America/Los_Angeles`. **Graduation → Set up shared RSVPs** reports the spreadsheet and Apps Script time zones. It leaves both unchanged. If warned, review **File → Settings** in Sheets and **Project Settings** in Apps Script, then verify event times and existing timestamps. This check is optional and read-only on a current shared tracker.
 
-### First installation or household migration only
+### Shared tracker upgrade, first installation or household migration
 
 1. Choose **Graduation → Set up shared RSVPs**, authorize as owner and read the preview before confirming. Resolve header conflicts before proceeding. First setup starts in **Test** at **Events!T2**. Repeated setup preserves the current mode.
-2. For a household migration, check the dated backups of affected tabs. The old Guest List stays archived. Prior replies stay out of the new totals. If flagged, reconcile archived replies privately with guests and account for any prior commitments before opening seats. Never infer emails or merge by name.
+2. For a shared tracker, confirm the dated RSVP backup, the new Guides tab and the two companion columns. Setup moves old Saturday companion names to U and preserves earlier Friday entries with no party reply. For a household migration, check the dated backups of affected tabs. The old Guest List stays archived. Prior household replies stay out of the new totals. If flagged, reconcile archived replies privately with guests and account for any prior commitments before opening seats. Never infer emails or merge by name.
 3. If reconciliation was required, rerun setup and acknowledge completion only after review. Live responses remain blocked until acknowledgment.
 
 ## Check the private Sheet
@@ -84,17 +86,20 @@ Keep existing details unless an update is intended. The private seven-column TSV
 | F–J | Venue, address, directions, parking and accessibility details |
 | K–L | Optional cutoff (`YYYY-MM-DD HH:mm`) and private notes. Use Los Angeles time throughout. |
 | M–O | Independent date, time and location confirmation checkboxes |
-| P–R | Optional total capacity per event. The ceremony alone supports an optional per-reply limit and arrival instructions. |
+| P–Q | Optional total capacity per event and optional per-reply ceremony limit. |
+| R | Arrival instructions, one cell per event. Leave blank to hide this section. Use line breaks for multiple instructions. |
 
-Leave unspecified limits and cutoffs blank. Confirmed addresses enable maps. A Yes with a confirmed date and both times enables calendars. Ceremony arrival instructions follow the time confirmation flag. Sheet edits apply at the next code check.
+Leave unspecified limits and cutoffs blank. Confirmed addresses enable maps. A Yes with a confirmed date and both times enables calendars. Arrival instructions and extra guide information appear when both time and location are confirmed. Sheet edits apply at the next code check.
+
+**Guides** uses the same event IDs in column A. Use B for additional guest information, C for a website, D for a direct photo URL, E for its credit and F for a venue gallery. All are optional. Use public HTTPS links and only embed images approved for reuse. Never include a code or private notes. Guests see **View details** before and after responding, including events they decline. If an image fails, directions and gallery links still work.
 
 Use the built-in filters to sort events and replies. The Events filter keeps **T2** fixed. The RSVPs filter keeps hidden revision and validation fields with each response. In **Summary**, check the mode at A9–B9, event totals in A–G and distinct email counts in I–L. Test rows are highlighted separately.
 
 ### Configure or rotate codes
 
-The dialog shows the configured groups and the last confirmed revision from this version. A missing receipt triggers an automatic check of that request. **Check save status** repeats only the check. The dialog keeps the form intact until the outcome is known. Opening the dialog does not change either code.
+Keep the existing codes for this upgrade. For a new tracker or a deliberate rotation, **Graduation → Manage invitation codes** uses native Sheets prompts. Friday means Family, and Saturday means Party. Typing is visible. Keep a private copy of new values before confirming. Leave a configured group blank to keep its code.
 
-For first setup or a deliberate rotation, choose **Graduation → Manage invitation codes**. Enter or generate two distinct codes of 6–32 letters or digits. Friday and Saturday are reserved. Case, spaces and hyphens are ignored. Use **Show** to save the values privately before confirming. Only keyed digests are retained. To rotate one code, leave the other field empty. Rotation disables the previous value and keeps responses. The site stays closed until the owner configures both codes and required event settings.
+**Generate codes (web form)** is an alternative with a generator and masked inputs. If confirmation is interrupted, **Check save status** checks the prior request without sending a new one. Use distinct codes of 6–32 letters or digits. Friday and Saturday are reserved. Case, spaces and hyphens are ignored. Only keyed digests are retained. Rotation disables the previous value and keeps responses.
 
 **Anyone who receives a shared code can see its events and submit with a new email.** The code does not prove identity. Never put it in a URL or QR. Each lookup opens a blank form. The tracker allows one response per email per group. It trims and lowercases addresses, preserving dots and tags.
 
@@ -108,7 +113,7 @@ Both jobs in the [workflow](.github/workflows/deploy.yml) use [GitHub-hosted run
 2. **Configure Pages.** In **Settings → Secrets and variables → Actions → Variables**, set [the repository variable](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables) `VITE_APPS_SCRIPT_URL` to the public `/exec` address. Keep secrets out of Vite variables. Under **Settings → Pages**, select [GitHub Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 3. **Publish the approved commit.** A push to `main` or **Actions → Deploy graduation site → Run workflow → main** publishes only `dist/` after checks. Pull requests only test. A missing URL skips deployment and leaves an unconfigured build closed to RSVPs.
 4. **Test signed out on the Pages site** with desktop and physical phone browsers. A wrong entry should leave the burner dark. A valid code should light it once. Check the keyboard, rotation, **View RSVP**, map destinations and calendar times.
-5. **Check the counts.** Where current limits and cutoffs permit, save ceremony **3** and dinner **2** with a companion. Choose **Enter another code** and save party **2** with the same email. Expect two Test rows, one new distinct contact and increases of **3 / 2 / 2**. Use **Edit my RSVP** to reduce party to **1**. Verify **3 / 2 / 1** without an extra row. A fresh session must reveal no previous answers.
+5. **Check the counts.** Where limits permit, use Family for ceremony **3**, dinner **2** and party **2** with different companions. Use **Edit my RSVP** to reduce party to **1**. Verify **3 / 2 / 1**, the dinner companion and one Test row. Enter Party with the same email and verify no extra seats. With a fresh email try Party first and Family second. Verify that Friday answers save, Saturday stays unchanged and each fresh lookup reveals no prior answers.
 6. **Test the Google backup.** Go offline before lookup, reconnect after the error and choose **Continue to RSVP**. The handoff sends only `action=open`. Expect a blank field and an unlit indicator. Re-enter the code, verify the indicator and save a test reply with a different email. Check the Sheet.
 7. **Go Live.** Review all tagged tests, choose **Graduation → Clear test replies** and confirm. Verify Live totals and existing replies are intact. Set **Events!T2** to **Live** and confirm in Summary. Choose **Graduation → Print site QR**. Scan a proof and check that it opens only the public site. Add the right code as text on the blank line before sharing.
 

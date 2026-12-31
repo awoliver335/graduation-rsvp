@@ -103,7 +103,7 @@ function sheetMock(name, state, sheets) {
       }, 'setBackground setFontColor setFontWeight setWrap setNumberFormat setDataValidation')
       return range
     },
-  }, 'setFrozenRows setColumnWidths setColumnWidth setRowHeight hideColumns setTabColor insertRowsAfter')
+  }, 'setFrozenRows setColumnWidths setColumnWidth setRowHeight hideColumns showColumns setTabColor insertRowsAfter')
   return sheet
 }
 
@@ -112,7 +112,7 @@ export function createTracker(seed = true) {
   let sequence = 0
   const cache = new Map()
   const state = {
-    data: {}, writes: [], alerts: [], logs: [], menu: new Map(), active: true, user: 'owner',
+    data: {}, writes: [], alerts: [], toasts: [], logs: [], menu: new Map(), active: true, user: 'owner',
     held: false, now: Date.parse('2030-01-20T02:00:00Z'), delays: [],
     zone: 'America/Los_Angeles', scriptZone: 'America/Los_Angeles',
   }
@@ -128,6 +128,10 @@ export function createTracker(seed = true) {
       return sheets.get(name)
     },
     getActiveRange: () => state.selection,
+    toast(message, title, seconds) {
+      assert.ok(!state.held)
+      state.toasts.push({ message, title, seconds })
+    },
   }
   const menu = chain({
     addItem(label, action) { state.menu.set(label, action); return menu },
@@ -139,10 +143,15 @@ export function createTracker(seed = true) {
       state.alerts.push(String(args.length > 1 ? args[1] : args[0]))
       if (args[2] === 'yes-no') return state.confirm ? state.confirm() : 'yes'
     },
-    prompt: () => ({ getResponseText: () => state.url, getSelectedButton: () => 'ok' }),
+    prompt(title, message, buttons) {
+      assert.ok(!state.held, 'a modal prompt must not suspend a locked operation')
+      assert.equal(buttons, 'ok-cancel')
+      const { text, button = 'ok' } = state.prompt(title, message)
+      return { getResponseText: () => text, getSelectedButton: () => button }
+    },
     showModalDialog(template) { state.dialog = template },
     ButtonSet: { YES_NO: 'yes-no', OK: 'ok', OK_CANCEL: 'ok-cancel' },
-    Button: { YES: 'yes', OK: 'ok' },
+    Button: { YES: 'yes', NO: 'no', OK: 'ok', CANCEL: 'cancel', CLOSE: 'close' },
   }
   const context = createContext({
     console: { error: text => state.logs.push(text) },

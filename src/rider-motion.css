@@ -13,6 +13,29 @@
     transform-origin: 546px 510px;
     animation: tail-swish 6.4s ease-in-out infinite;
   }
+  .panorama[data-moving="true"] .horse-neck {
+    transform-origin: 306px 430px;
+    animation: horse-nod 17s ease-in-out infinite;
+  }
+  .panorama[data-moving="true"] .petting-arm {
+    transform-origin: 395px 403px;
+    animation: pat-mane 17s ease-in-out infinite;
+  }
+  .panorama[data-moving="true"] .landscape:not([data-phase="idle"], [data-phase="settled"])
+    + .rider :is(.horse-neck, .petting-arm) { animation-play-state: paused }
+}
+
+/* On alternate nods the near hand gives the mane a soft double pat. */
+@keyframes horse-nod {
+  0%, 15%, 30%, 63%, 76%, 100% { transform: rotate(0) }
+  22% { transform: rotate(-8.5deg) }
+  25% { transform: rotate(-7.8deg) }
+  69% { transform: rotate(-6.5deg) }
+}
+@keyframes pat-mane {
+  0%, 12%, 28%, 100% { transform: rotate(0) }
+  16%, 21% { transform: translate(-20px, -6px) rotate(34deg) }
+  18.5%, 23.5% { transform: translate(-22px, -6px) rotate(22deg) }
 }
 
 @keyframes cape-lift {
