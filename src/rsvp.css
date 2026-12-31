@@ -13,6 +13,16 @@
   gap: 12px 22px;
 }
 .rsvp .reply-header { justify-content: space-between; margin-bottom: 22px }
+.rsvp .receipt-stamp {
+  margin-left: auto;
+  padding: .45em .78em;
+  border: 3px double;
+  border-radius: 4px;
+  color: #946817;
+  font: 400 clamp(.82rem, 2.1cqw, 1.1rem)/1.1 var(--display);
+  letter-spacing: .08em;
+  rotate: -3deg;
+}
 .rsvp-heading {
   font: 400 clamp(2.5rem, 6vw, 4rem)/1.12 var(--display);
   text-transform: uppercase;
@@ -209,6 +219,8 @@
   .rsvp .contact { text-align: center; margin-top: 4px }
 }
 @container reply (max-width: 342px) {
+  .rsvp .reply-header:has(.receipt-stamp) { column-gap: 8px }
+  .rsvp .receipt-stamp { padding-inline: .38em; font-size: .75rem; letter-spacing: .06em }
   .rsvp .response, .rsvp .event-info { padding: 14px 11px }
   .rsvp .choices svg { display: none }
 }

@@ -114,14 +114,27 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       await expect(page.getByRole('article')).toHaveCount(0)
       const header = page.locator('.masthead .countdown')
       await expect(page.locator('.countdown')).toHaveCount(1)
-      await expect(header.getByRole('timer')).toBeVisible()
-      const toggle = header.getByRole('button', { name: 'Date only' })
+      const timer = header.getByRole('timer', { name: 'Countdown to graduation' })
+      await expect(timer).toBeVisible()
+      const date = header.locator('.weekend-date')
+      const range = 'May 14–15, 2027'
+      await expect(date).toHaveText(width > 1000 ? 'Graduation Weekend · ' + range : range, { useInnerText: true })
+      const toggle = header.getByRole('button', { name: 'Hide countdown' })
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      const originalHeight = (await page.locator('.masthead').boundingBox())!.height
       if (isMobile) await toggle.tap()
       else await toggle.click()
       await expect(header.getByRole('timer')).toBeHidden()
-      await expect(header.locator('time')).toBeVisible()
-      await header.getByRole('button', { name: 'Show countdown' }).press('Enter')
-      await expect(header.getByRole('timer')).toBeVisible()
+      await expect(date.locator('time[datetime="2027-05-14"]')).toBeVisible()
+      await expect(date.locator('time[datetime="2027-05-15"]')).toBeVisible()
+      const show = header.getByRole('button', { name: 'Show countdown' })
+      await expect(show).toHaveAttribute('aria-pressed', 'true')
+      await expect(show).toBeInViewport({ ratio: .9999 })
+      expect((await page.locator('.masthead').boundingBox())!.height).toBe(originalHeight)
+      expect((await date.boundingBox())!.height).toBeLessThan(25)
+      await checkFit(page)
+      await show.press('Enter')
+      await expect(timer).toBeVisible()
       await expect(page.locator('.rider')).toBeInViewport({ratio: .99999})
       const idle = await checkScene(page)
       expect(await page.evaluate(() => [...document.images].every(image => image.naturalWidth > 0))).toBe(true)
@@ -178,7 +191,7 @@ for (const [width, height, scale] of [[360, 780, 1], [390, 844, 1], [768, 1024, 
       expect(await checkScene(page)).toEqual(locked)
       const fire = (await page.locator('[data-fx=fire]').boundingBox())!
       expect(fire.y).toBeGreaterThan(0)
-      const overlap = await header.locator('time, [role=timer], button').evaluateAll((els, flame) =>
+      const overlap = await header.locator('.count-label svg, .weekend-date, time, [role=timer], button').evaluateAll((els, flame) =>
         els.filter(el => {
           const box = el.getBoundingClientRect()
           return box.bottom > flame.y && box.top < flame.y + flame.height &&

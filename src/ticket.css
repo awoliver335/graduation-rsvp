@@ -127,8 +127,14 @@
   background: repeating-linear-gradient(#ffdc91 0 4px, transparent 4px 8px) left center / 2px calc(100% - 22px) no-repeat;
   clip-path: polygon(13px 0, 100% 0, 100% 100%, 13px 100%, 0 calc(100% - 13px), 0 13px);
 }
-.panorama + .entry .entry-row .primary:enabled:hover::before { filter: brightness(1.12) }
-.panorama + .entry .entry-row .primary:enabled:active::before { filter: brightness(.89) }
+.panorama + .entry .entry-row .primary:enabled:hover::before {
+  filter: brightness(1.12);
+  box-shadow: inset 0 1px #ffe298, inset 0 0 12px #ffc34c66, inset 0 -3px #72101b;
+}
+.panorama + .entry .entry-row .primary:enabled:active::before {
+  filter: brightness(.89);
+  box-shadow: inset 0 3px 5px #51041199, inset 0 -1px #ffc660;
+}
 .panorama + .entry .entry-row .primary:focus-visible {
   outline: 3px solid #fff2bb;
   outline-offset: -7px;

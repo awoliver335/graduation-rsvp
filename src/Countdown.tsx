@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { commencement, countdown, finish } from './graduationTime'
 
-export function Countdown() {
+export function Countdown({ weekend }: { weekend: boolean }) {
   const [now, setNow] = useState(Date.now)
   const [dateOnly, setDateOnly] = useState(false)
   const block = useRef<HTMLDivElement>(null)
@@ -34,9 +34,12 @@ export function Countdown() {
     {!dateOnly && typeof display !== 'string' && <h2>Countdown to graduation</h2>}
     <div className="count-label">
       <CalendarDays />
-      <time dateTime="2027-05-14">May 14, 2027</time>
+      {weekend ? <span className="weekend-date">
+        <span>Graduation Weekend · </span>
+        <time dateTime="2027-05-14">May 14</time>–<time dateTime="2027-05-15">15, 2027</time>
+      </span> : <time dateTime="2027-05-14">May 14, 2027</time>}
       {typeof display !== 'string' && <button aria-pressed={dateOnly} onClick={() => setDateOnly(!dateOnly)}>
-        {dateOnly ? 'Show countdown' : 'Date only'}
+        {dateOnly ? 'Show countdown' : 'Hide countdown'}
       </button>}
     </div>
     {typeof display === 'string' ? <strong>{display}</strong> : !dateOnly &&

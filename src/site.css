@@ -12,7 +12,8 @@ body::before, .face::after {
   mix-blend-mode: multiply;
 }
 body { position: relative; min-height: 100svh }
-body::before { opacity: .14; z-index: 2 }
+/* Keep a single layer of grain behind the print and controls. */
+body::before { opacity: .17; z-index: -1; filter: brightness(1.22) }
 
 .masthead, .hero { width: min(1120px, 88%); margin-inline: auto }
 .masthead {

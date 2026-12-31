@@ -38,6 +38,8 @@ async function setup(page: Page) {
     expect([...body.keys()].sort()).toEqual(saving ? ['action', 'credential', 'payload'] : ['action', 'credential'])
     let fault: Fault | undefined
     if (saving) {
+      // The simulated server hasn't acknowledged this save yet.
+      await expect(request.frame().page().locator('.receipt-stamp')).toHaveCount(0)
       const submission: Submission = JSON.parse(fields.payload)
       saves.push(submission)
       fault = faults.shift()
@@ -359,7 +361,10 @@ test('Party first, then Family preserves Saturday across a lost receipt, retry a
 test('requirements apply to declines and either Friday event may be attended alone', async ({ page }) => {
   const { codes, ceremony, rows, saves } = await setup(page)
   ceremony[16] = 4
+  const stamp = page.locator('.receipt-stamp')
+  await expect(stamp).toHaveCount(0)
   await unlock(page, codes.Friday)
+  await expect(stamp).toHaveCount(0)
   await save(page).click()
   await expect(yes(page, 'Ceremony')).toHaveAccessibleDescription('Please choose an answer.')
   await expect(no(page, 'Dinner')).toHaveAccessibleDescription('Please choose an answer.')
@@ -375,14 +380,20 @@ test('requirements apply to declines and either Friday event may be attended alo
   await expect(page.getByLabel('Email address')).toBeFocused()
   await expect(page.getByLabel('Email address')).toHaveAccessibleDescription('Enter a valid email address.')
   expect(saves).toHaveLength(0)
+  await expect(stamp).toHaveCount(0)
   await identify(page)
   await submit(page)
+  await expect(stamp).toHaveText('RSVP SAVED')
+  await expect(stamp).toHaveAttribute('aria-hidden', 'true')
   await expect(page.locator('#rsvp')).toContainText('You’ll be missed')
   await expect(page.getByRole('link', { name: 'Google Calendar' })).toHaveCount(0)
   expect(rows()[0].slice(4, 10)).toEqual(['No', 0, 'No', 0, 'No', 0])
   await button(page, 'Edit my RSVP').click()
+  await expect(stamp).toHaveCount(0)
   await yes(page, 'Dinner').check()
   await submit(page)
+  await expect(stamp).toHaveText('RSVP CONFIRMED')
+  await expect(stamp).toHaveAttribute('aria-hidden', 'true')
   expect(rows()[0].slice(4, 8)).toEqual(['No', 0, 'Yes', 1])
   await button(page, 'Edit my RSVP').click()
   await count(page, 'Dinner').fill('2')

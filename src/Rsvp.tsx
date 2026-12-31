@@ -214,6 +214,9 @@ export function Rsvp({ session, invitation }: { session: Session, invitation: In
       <h2 className="rsvp-heading" id="reply-title" ref={heading} tabIndex={-1}>
         {receipt ? 'RSVP saved' : revision && editing ? 'Edit my RSVP' : 'Your RSVP'}
       </h2>
+      {receipt && <span className="receipt-stamp" aria-hidden="true">
+        {accepted ? 'RSVP CONFIRMED' : 'RSVP SAVED'}
+      </span>}
       {mode === 'Test' && <span className="test-mode">Test mode · Use fictional details</span>}
     </div>
     {receipt && <p className="thanks">{accepted ? 'See you there! Fight On!' :

@@ -95,7 +95,7 @@ test('only a verified lookup starts the automatic throw and unlocks replay', asy
       const expectedY = art.top + 8 * art.height / 312
       const tip = (el as SVGGraphicsElement).getScreenCTM()!
       const fire = el.getBoundingClientRect()
-      const labels = document.querySelectorAll('.masthead > span, .countdown time, .countdown button, .countdown strong')
+      const labels = document.querySelectorAll('.masthead > span, .count-label svg, .weekend-date, .countdown time, .countdown button, .countdown strong')
       return {
         error: Math.hypot(tip.e - expectedX, tip.f - expectedY),
         clear: fire.top > 0 && [...labels].every(node => {
@@ -372,7 +372,7 @@ test('the clock keeps ticking while the numbers are visible below the date', asy
     const top = document.querySelector('.panorama')!.getBoundingClientRect().top
     window.scrollBy({top, behavior: 'instant'})
   })
-  await expect(page.locator('.count-label time')).not.toBeInViewport()
+  await expect(page.locator('.count-label .weekend-date')).not.toBeInViewport()
   await expect(timer).toBeInViewport()
   await page.clock.runFor(1000)
   await expect(timer.locator('b').last()).toHaveText('01')
@@ -386,10 +386,12 @@ for (const timezoneId of ['America/Los_Angeles','Asia/Tokyo']) {
       const timer = page.getByRole('timer')
       await expect(timer).toHaveAttribute('aria-live','off')
       await expect(timer.locator('b')).toHaveText(['00','00','00','02'])
-      await button(page,'Date only').evaluate(b => (b as HTMLButtonElement).click())
+      await button(page,'Hide countdown').evaluate(b => (b as HTMLButtonElement).click())
       await expect(timer).toHaveCount(0)
-      await expect(page.locator('time')).toHaveText('May 14, 2027')
-      await expect(page.locator('time')).toHaveAttribute('datetime', '2027-05-14')
+      const dates = page.locator('.count-label time')
+      await expect(dates).toHaveText(['May 14', '15, 2027'])
+      await expect(dates.first()).toHaveAttribute('datetime', '2027-05-14')
+      await expect(dates.last()).toHaveAttribute('datetime', '2027-05-15')
       await page.clock.runFor(1000)
       await button(page,'Show countdown').evaluate(b => (b as HTMLButtonElement).click())
       await expect(timer.locator('b')).toHaveText(['00','00','00','01'])

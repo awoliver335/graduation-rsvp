@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 92" fill="#b17d22">
+  <defs>
+    <g id="palm">
+      <path d="M-2 0Q-1-28-6-59Q-4-61-3-59Q1-33 3 0Z"/>
+      <path d="M-5-58Q-19-68-27-54Q-19-60-15-58L-16-60L-6-57Q-21-58-20-42Q-16-50-13-50L-13-53L-6-56Q-10-49-6-42Q-5-51-3-56Q4-53 6-45Q9-54-2-58L7-56L7-58Q11-58 16-53Q13-65-3-60Q1-65 9-68Q-2-69-5-62Q-8-73-20-70Q-10-66-5-58Z"/>
+    </g>
+    <path id="roofs" d="M0 0v-8h10v-5h9v3h14v-8h6v-3h9v3h5v9h9v-4h16V0Z"/>
+  </defs>
+  <!-- Foothills and the low roofline on either side of downtown. -->
+  <path d="M0 92Q80 90 136 82T235 80L286 78L340 73L365 74L390 72L433 78L495 74H722L770 79L826 74L870 79L901 77L951 82Q981 75 1040 84T1200 92Z"/>
+  <use href="#roofs" transform="translate(194 90) scale(.75)"/>
+  <use href="#roofs" transform="translate(426 90)"/>
+  <use href="#roofs" transform="translate(745 90) scale(-1 1)"/>
+  <use href="#roofs" transform="translate(810 88) scale(.74)"/>
+  <use href="#roofs" transform="translate(998 90) scale(-.8 .8)"/>
+  <!-- Observatory domes and the downtown towers, with small unprinted windows. -->
+  <path d="M364 78V66h2a6 6 0 0 1 12 0h8v-5h2a10 10 0 0 1 20 0h2v5h8a6 6 0 0 1 12 0h2v12Z"/>
+  <path fill-rule="evenodd" d="M476 82V61h14V48h17v18h7V39h15v38h5V33q0-7 11-12V6h1v15l8 8v39h6V48h12v25h6V38h3V27h4v-7h16v7h4v11h3v35h5V51h12V33h17v41h6V47h13V36h3v-3h11v3h3v34h7V53h18v20h8V62h18v20Z
+    M494 53h2v9h-2Zm5 0h2v9h-2ZM539 35h1.8v28H539Zm5-4h1.8v27H544ZM586 30h14v2h-14Zm-3 10h20v2h-20Zm3 6h2v19h-2Zm6 0h2v19h-2Zm6 0h2v19h-2ZM629 38h2v14h-2Zm7 0h2v14h-2ZM666 40h2v21h-2Zm6 0h2v21h-2ZM689 58h10v2h-10Zm0 5h10v2h-10Z"/>
+  <!-- City Hall -->
+  <path fill-rule="evenodd" d="M743 82V66h10V55h5V44h3l8-11 8 11h3v11h5v11h10v16ZM763 48h2v14h-2Zm5 0h2v14h-2Zm5 0h2v14h-2Z"/>
+  <use href="#palm" transform="translate(164 85) scale(.53)"/>
+  <use href="#palm" transform="translate(280 81) scale(-.7 .7)"/>
+  <use href="#palm" transform="translate(317 80)"/>
+  <use href="#palm" transform="translate(343 80) scale(.53)"/>
+  <use href="#palm" transform="translate(847 81) scale(-.82 .82)"/>
+  <use href="#palm" transform="translate(892 82) scale(-1.06 1.06)"/>
+  <use href="#palm" transform="translate(921 83) scale(.51)"/>
+  <use href="#palm" transform="translate(1028 87) scale(-.64 .64)"/>
+</svg>

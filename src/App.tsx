@@ -126,7 +126,7 @@ export function App({ endpoint, request, children, preview, Banner = BackupLight
         </div>
         {children}
         <div className="message">
-          <Countdown/>
+          <Countdown weekend={Banner !== BackupLight}/>
           <p className="letter">I’m graduating from USC! I’d love to celebrate with you. Hope you can make it!</p>
           <p className="signature">Fight On! <span>— Austin</span></p>
         </div>
